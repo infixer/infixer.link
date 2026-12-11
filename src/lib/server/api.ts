@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
-import { titleKey, todayTitle } from '../title.ts';
+import { titleKey } from '../title.ts';
+import { todayTitle } from './date.ts';
 import { appendToPage, getSource, savePage, searchTitles } from './db.ts';
+import { loadSearch } from './views.ts';
 
 /**
  * 書き込み API。編集ホスト（Cloudflare Access 配下）でのみ到達できる。
@@ -38,6 +40,11 @@ export const api = new Hono<Env>()
 	.get('/titles', async (c) => {
 		const q = c.req.query('q') ?? '';
 		return c.json(await searchTitles(c.env.DB, q));
+	})
+	// ヘッダーの検索窓のインクリメンタル検索
+	.get('/search', async (c) => {
+		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 8, 1), 20);
+		return c.json(await loadSearch(c.env.DB, c.req.query('q') ?? '', limit));
 	})
 	.get('/page', async (c) => {
 		const title = c.req.query('title');

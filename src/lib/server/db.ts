@@ -11,19 +11,20 @@ export type PageRow = {
 	updated_at: number;
 };
 
-export type PageRef = { title: string; updated_at: number };
+/** カード表示用の行（head は本文の冒頭。要約は cards.ts で作る） */
+export type CardRow = { title: string; updated_at: number; head: string };
 
-export type TwoHopGroup = {
+export type TwoHopRows = {
 	via: { title: string; exists: boolean };
-	pages: PageRef[];
+	pages: CardRow[];
 };
 
 export type PageView = {
 	page: PageRow | null;
 	/** このページからのリンク先のうち、実在するもののキー */
 	existing: Set<string>;
-	backlinks: PageRef[];
-	twoHop: TwoHopGroup[];
+	backlinks: CardRow[];
+	twoHop: TwoHopRows[];
 	/** 日付ページのとき、実在する前後の日付ページ */
 	prevDaily: string | null;
 	nextDaily: string | null;
@@ -31,6 +32,8 @@ export type PageView = {
 
 const DAILY_GLOB = '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]';
 const TWO_HOP_PER_GROUP = 30;
+/** カードの要約に使う本文の冒頭（画像を拾えるよう少し長めに取る） */
+const HEAD = (alias: string) => `substr(${alias}body, 1, 600) AS head`;
 
 /** ページ表示に必要なものを 1 往復で取る */
 export async function getPageView(db: D1Database, key: string, daily: boolean): Promise<PageView> {
@@ -44,7 +47,7 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 			.bind(key),
 		db
 			.prepare(
-				`SELECT p.title, p.updated_at FROM links l JOIN pages p ON p.id = l.from_id
+				`SELECT p.title, p.updated_at, ${HEAD('p.')} FROM links l JOIN pages p ON p.id = l.from_id
 				 WHERE l.to_key = ?1 AND p.key != ?1
 				 ORDER BY p.updated_at DESC LIMIT 300`
 			)
@@ -52,7 +55,7 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 		db
 			.prepare(
 				`SELECT l1.to_key AS via_key, COALESCE(v.title, l1.to_title) AS via_title,
-				        v.id IS NOT NULL AS via_exists, p.title, p.updated_at
+				        v.id IS NOT NULL AS via_exists, p.title, p.updated_at, ${HEAD('p.')}
 				 FROM links l1
 				 JOIN links l2 ON l2.to_key = l1.to_key AND l2.from_id != l1.from_id
 				 JOIN pages p ON p.id = l2.from_id
@@ -79,28 +82,26 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 
 	const [pageRes, existingRes, backRes, twoHopRes, prevRes, nextRes] = await db.batch(statements);
 
-	const groups = new Map<string, TwoHopGroup>();
-	for (const row of twoHopRes.results as {
+	const groups = new Map<string, TwoHopRows>();
+	for (const row of twoHopRes.results as (CardRow & {
 		via_key: string;
 		via_title: string;
 		via_exists: number;
-		title: string;
-		updated_at: number;
-	}[]) {
+	})[]) {
 		let group = groups.get(row.via_key);
 		if (!group) {
 			group = { via: { title: row.via_title, exists: row.via_exists === 1 }, pages: [] };
 			groups.set(row.via_key, group);
 		}
 		if (group.pages.length < TWO_HOP_PER_GROUP) {
-			group.pages.push({ title: row.title, updated_at: row.updated_at });
+			group.pages.push({ title: row.title, updated_at: row.updated_at, head: row.head });
 		}
 	}
 
 	return {
 		page: (pageRes.results[0] as PageRow | undefined) ?? null,
 		existing: new Set((existingRes.results as { key: string }[]).map((r) => r.key)),
-		backlinks: backRes.results as PageRef[],
+		backlinks: backRes.results as CardRow[],
 		twoHop: [...groups.values()],
 		prevDaily: (prevRes?.results[0] as { title: string } | undefined)?.title ?? null,
 		nextDaily: (nextRes?.results[0] as { title: string } | undefined)?.title ?? null
@@ -209,11 +210,94 @@ export async function getSource(
 	return db.prepare('SELECT title, body, rev FROM pages WHERE key = ?1').bind(key).first();
 }
 
-export async function listRecent(db: D1Database, limit = 100): Promise<PageRef[]> {
+/** 更新が新しい順のカード（1 件多く取って次のページがあるかを知る） */
+export async function listCards(
+	db: D1Database,
+	{ limit, offset }: { limit: number; offset: number }
+): Promise<{ rows: CardRow[]; hasMore: boolean }> {
 	const { results } = await db
-		.prepare('SELECT title, updated_at FROM pages ORDER BY updated_at DESC LIMIT ?1')
-		.bind(limit)
-		.all<PageRef>();
+		.prepare(
+			`SELECT title, updated_at, ${HEAD('')} FROM pages ORDER BY updated_at DESC LIMIT ?1 OFFSET ?2`
+		)
+		.bind(limit + 1, offset)
+		.all<CardRow>();
+	return { rows: results.slice(0, limit), hasMore: results.length > limit };
+}
+
+/** from〜to（どちらも YYYY/MM/DD、両端を含む）の日付ページ */
+export async function listDailyRange(db: D1Database, from: string, to: string): Promise<CardRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT title, updated_at, ${HEAD('')} FROM pages
+			 WHERE key >= ?1 AND key <= ?2 AND key GLOB '${DAILY_GLOB}'`
+		)
+		.bind(from, to)
+		.all<CardRow>();
+	return results;
+}
+
+export type SearchRow = {
+	title: string;
+	updated_at: number;
+	/** 最初に見つかった語のまわりの本文 */
+	snippet: string;
+	/** snippet が本文の途中から始まるか */
+	cut: number;
+	/** タイトルがクエリと完全一致 */
+	exact: number;
+	/** タイトルだけで全部の語を含む */
+	title_hit: number;
+};
+
+const MAX_WORDS = 5;
+/** LIKE のパターン（%, _, \\ をエスケープして部分一致に） */
+const likeParam = (i: number) => `?${i + 1}`;
+const likePattern = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+const SNIPPET_BEFORE = 30;
+const SNIPPET_CHARS = 140;
+
+/** 空白区切りの語でクエリを分ける（重複なし・最大 5 語） */
+export function searchWords(query: string): string[] {
+	return [...new Set(normalizeTitle(query).split(' ').filter(Boolean))].slice(0, MAX_WORDS);
+}
+
+/**
+ * キーワード検索（すべての語をタイトルか本文に含むページ）。
+ * 完全一致 → タイトルに含む → 更新が新しい順。
+ * LIKE の大文字小文字無視は ASCII だけ（SQLite の仕様）。ページが増えて遅くなったら FTS5（trigram）に移す。
+ */
+export async function searchPages(
+	db: D1Database,
+	query: string,
+	limit: number
+): Promise<SearchRow[]> {
+	const words = searchWords(query);
+	if (words.length === 0) return [];
+	const n = words.length;
+	// ?1..?n: LIKE パターン、?n+1..?2n: 生の語（本文中の位置探し）、?2n+1: 完全一致キー、?2n+2: 件数
+	const raw = (i: number) => `?${n + i + 1}`; // n を使うので関数内に置く
+	const all = words.map(
+		(_, i) => `(title LIKE ${likeParam(i)} ESCAPE '\\' OR body LIKE ${likeParam(i)} ESCAPE '\\')`
+	);
+	const inTitle = words.map((_, i) => `title LIKE ${likeParam(i)} ESCAPE '\\'`);
+	const pos = words.map((_, i) => `nullif(instr(lower(body), lower(${raw(i)})), 0)`);
+	const sql = `
+		SELECT title, updated_at, exact, title_hit,
+		       substr(body, max(1, pos - ${SNIPPET_BEFORE}), ${SNIPPET_CHARS}) AS snippet,
+		       pos > ${SNIPPET_BEFORE + 1} AS cut
+		FROM (
+			SELECT title, updated_at, body,
+			       key = ?${2 * n + 1} AS exact,
+			       (${inTitle.join(' AND ')}) AS title_hit,
+			       coalesce(${[...pos, '1'].join(', ')}) AS pos
+			FROM pages WHERE ${all.join(' AND ')}
+			ORDER BY exact DESC, title_hit DESC, updated_at DESC
+			LIMIT ?${2 * n + 2}
+		)`;
+	const { results } = await db
+		.prepare(sql)
+		.bind(...words.map(likePattern), ...words, titleKey(query), limit)
+		.all<SearchRow>();
 	return results;
 }
 

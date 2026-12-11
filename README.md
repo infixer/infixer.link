@@ -12,7 +12,8 @@
 | ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                       |
 | API                        | Hono（`/api/*`、編集ホストのみ）                                                         |
 | DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                             |
-| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）                                                 |
+| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー     |
+| 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）              |
 | CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                     |
 | Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的） |
 
@@ -20,14 +21,30 @@
 src/
   hooks.ts             編集ホストなら /__edit/* に振り分け（reroute）
   hooks.server.ts      公開ホストからの API・編集ルートを遮断、編集ホストで Access JWT を検証
-  lib/markup/          記法（Markdown + [[リンク]] + #タグ）。記法の知識はここだけ
-  lib/title.ts         タイトル ⇄ URL、日付ページ
-  lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop）
+  lib/markup/          記法（Markdown + [[リンク]] + #タグ）。記法の知識はここだけ（summary.ts はカードの要約）
+  lib/editor/live.ts   編集画面のライブプレビュー（記法の表示用の近似）
+  lib/title.ts         タイトル ⇄ URL
+  lib/server/date.ts   日付とカレンダー（Temporal。サーバー専用）
+  lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop・検索）
+  lib/server/views.ts  トップ・検索・カレンダーの画面データ（公開・編集で共通）
   lib/server/api.ts    Hono の API
   routes/(public)/     公開ページ（csr = false）
   routes/__edit/       編集ページ
 migrations/            D1 のスキーマ
 ```
+
+## 画面
+
+| URL                                   | 内容                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `/`                                   | 更新順のカード一覧                                                             |
+| `/calendar`、`/calendar/2026/12(/11)` | 月のカレンダー（日曜始まり）。日付を選ぶと横（狭い画面では下）にその日のページ |
+| `/search?q=`                          | キーワード検索（空白区切りで AND）                                             |
+| `/ページ名`、`/2026/12/11`            | ページ                                                                         |
+
+- 編集ホストでは、ページそのものをその場で編集する（カーソルのある行だけ記法が見える。ほかの行のリンクはクリックで移動）
+- 検索窓は ⌘K。編集ホストでは入力しながら候補が出て、無いページはそのまま作れる
+- `/calendar` `/search` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
 
 ## 記法
 
@@ -43,6 +60,7 @@ migrations/            D1 のスキーマ
 |                        |                                                                             |
 | ---------------------- | --------------------------------------------------------------------------- |
 | `GET /api/titles?q=`   | タイトル補完                                                                |
+| `GET /api/search?q=`   | キーワード検索（検索窓の候補）                                              |
 | `GET /api/page?title=` | 本文と rev                                                                  |
 | `PUT /api/page`        | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除 |
 | `POST /api/append`     | `{ text, title? }` を末尾に追記（title を省略すると今日の日付ページ）       |

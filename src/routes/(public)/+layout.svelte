@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { SITE_NAME } from '#lib/config.ts';
+	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 </script>
 
-<header class="site-header">
-	<a href="/" class="site-name">{SITE_NAME}</a>
-</header>
+<SiteHeader />
 
-<main class="container">
+<main>
 	{@render children()}
 </main>

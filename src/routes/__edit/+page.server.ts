@@ -1,8 +1,5 @@
-import { redirect } from '@sveltejs/kit';
-import { titleToPath, todayTitle } from '#lib/title.ts';
+import { env } from 'cloudflare:workers';
+import { loadHome } from '#lib/server/views.ts';
 import type { PageServerLoad } from './$types';
 
-// 編集ホストのトップ = 今日の日付ページ
-export const load: PageServerLoad = () => {
-	redirect(307, titleToPath(todayTitle()));
-};
+export const load: PageServerLoad = ({ url }) => loadHome(env.DB, url);

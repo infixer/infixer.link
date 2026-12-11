@@ -6,7 +6,8 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
 	const requested = pathToTitle(params.title);
-	const page = await loadPage(env.DB, requested);
+	// 編集側はエディタが本文を描くので HTML は作らない
+	const page = await loadPage(env.DB, requested, { html: false });
 	if (page.exists && page.title !== requested) redirect(308, titleToPath(page.title));
 	return page;
 };

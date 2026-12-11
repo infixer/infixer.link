@@ -1,0 +1,344 @@
+/**
+ * ページそのものを編集する「ライブプレビュー」。
+ * Cosense と同じく、カーソルのある行だけ記法をそのまま見せ、それ以外の行は記号を隠して
+ * 見出し・リンク・画像などを表示どおりに描く。リンクはカーソルのない行でクリックすると移動する。
+ *
+ * 記法の解釈は公開側（markdown-it + markup/syntax.ts）に合わせた近似。
+ * 表示のためだけのものなので、ずれても保存内容には影響しない。
+ */
+import { StateEffect, StateField, type Range, type Text } from '@codemirror/state';
+import {
+	Decoration,
+	EditorView,
+	ViewPlugin,
+	WidgetType,
+	type DecorationSet,
+	type ViewUpdate
+} from '@codemirror/view';
+import { titleKey, titleToPath } from '../title.ts';
+
+// ---- 実在するリンク先（未作成リンクの色分け用） ----
+
+export const setExisting = StateEffect.define<Set<string>>();
+
+export const existingField = StateField.define<Set<string>>({
+	create: () => new Set(),
+	update(value, tr) {
+		for (const e of tr.effects) if (e.is(setExisting)) value = e.value;
+		return value;
+	}
+});
+
+// ---- 本文中のリンク先（保存後に関連ページを取り直すかの判断用） ----
+
+const WIKILINK = /\[\[([^[\]\n]+)\]\]/g;
+const HASHTAG = /(?<=^|\s)#([^\s#[\]]+)/gm;
+
+/** [[ ]] と #タグ のキー（コード内も拾う近似。多めに拾っても再取得が 1 回増えるだけ） */
+export function linkKeys(text: string): Set<string> {
+	const keys = new Set<string>();
+	for (const m of text.matchAll(WIKILINK)) {
+		const title = m[1].split('|')[0].trim();
+		if (title) keys.add(titleKey(title));
+	}
+	for (const m of text.matchAll(HASHTAG)) keys.add(titleKey(m[1]));
+	return keys;
+}
+
+// ---- ウィジェット ----
+
+class BulletWidget extends WidgetType {
+	eq() {
+		return true;
+	}
+	toDOM() {
+		const el = document.createElement('span');
+		el.className = 'cm-live-bullet';
+		el.textContent = '•';
+		return el;
+	}
+}
+
+class RuleWidget extends WidgetType {
+	eq() {
+		return true;
+	}
+	toDOM() {
+		const el = document.createElement('span');
+		el.className = 'cm-live-hr';
+		return el;
+	}
+}
+
+class ImageWidget extends WidgetType {
+	constructor(
+		readonly src: string,
+		readonly alt: string
+	) {
+		super();
+	}
+	eq(other: ImageWidget) {
+		return other.src === this.src && other.alt === this.alt;
+	}
+	toDOM() {
+		const img = document.createElement('img');
+		img.className = 'cm-live-image';
+		img.src = this.src;
+		img.alt = this.alt;
+		img.loading = 'lazy';
+		img.decoding = 'async';
+		img.referrerPolicy = 'no-referrer';
+		return img;
+	}
+	// クリックはエディタに渡す（行が編集状態になり、記法が見える）
+	ignoreEvent() {
+		return false;
+	}
+}
+
+const bullet = Decoration.replace({ widget: new BulletWidget() });
+const rule = Decoration.replace({ widget: new RuleWidget() });
+const hide = Decoration.replace({});
+const marker = Decoration.mark({ class: 'cm-live-marker' });
+
+const lineClass = (cls: string) => Decoration.line({ class: cls });
+const lineDeco = {
+	h: [1, 2, 3, 4, 5, 6].map((n) => lineClass(`cm-live-h cm-live-h${n}`)),
+	quote: lineClass('cm-live-quote'),
+	fence: lineClass('cm-live-fence'),
+	code: lineClass('cm-live-codeblock')
+};
+
+const mark = (cls: string, href?: string) =>
+	Decoration.mark(href ? { class: cls, attributes: { 'data-href': href } } : { class: cls });
+
+// ---- 行の解析 ----
+
+/** 行内の記法。左から順に、最初に当たったものを採る（重ならない） */
+const INLINE = new RegExp(
+	[
+		/(?<code>`[^`\n]+`)/,
+		/(?<image>!\[(?<alt>[^\]\n]*)\]\((?<src>https:\/\/[^\s)]+)\))/,
+		/(?<mdlink>\[(?<text>[^[\]\n]+)\]\((?<href>https?:\/\/[^\s)]+)\))/,
+		/(?<wiki>\[\[(?<inner>[^[\]\n]+)\]\])/,
+		/(?<url>https?:\/\/[^\s<>"'`[\]()　-〿！-／：-＠]+)/,
+		/(?<bold>\*\*(?<boldText>[^*\n]+)\*\*)/,
+		/(?<strike>~~(?<strikeText>[^~\n]+)~~)/,
+		/(?<tag>(?<=^|\s)#[^\s#[\]]+)/
+	]
+		.map((re) => re.source)
+		.join('|'),
+	'g'
+);
+
+const FENCE = /^[ \t]{0,3}(```|~~~)/;
+const QUOTE = /^[ \t]*>[ \t]?/;
+const HEADING = /^(#{1,6})[ \t]+/;
+const BULLET = /^([ \t]*)[-*+][ \t]+/;
+const ORDERED = /^[ \t]*\d+\.[ \t]+/;
+const RULE = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
+
+/** 各行がコードブロックの中か（フェンス行 = 1、中身 = 2）。文書が変わったときだけ作り直す */
+function codeLines(doc: Text): Uint8Array {
+	const kinds = new Uint8Array(doc.lines + 1);
+	let open: string | null = null;
+	for (let n = 1; n <= doc.lines; n++) {
+		const fence = FENCE.exec(doc.line(n).text)?.[1];
+		if (open) {
+			kinds[n] = fence === open ? 1 : 2;
+			if (fence === open) open = null;
+		} else if (fence) {
+			kinds[n] = 1;
+			open = fence;
+		}
+	}
+	return kinds;
+}
+
+type Ctx = {
+	out: Range<Decoration>[];
+	existing: Set<string>;
+	active: boolean;
+};
+
+/** 記号：編集中の行では薄く見せ、それ以外では隠す */
+function symbol(ctx: Ctx, from: number, to: number) {
+	if (from < to) ctx.out.push((ctx.active ? marker : hide).range(from, to));
+}
+
+function pageLink(ctx: Ctx, title: string, from: number, to: number) {
+	const missing = !ctx.existing.has(titleKey(title));
+	const cls = missing ? 'cm-live-link is-missing' : 'cm-live-link';
+	ctx.out.push(mark(cls, ctx.active ? undefined : titleToPath(title)).range(from, to));
+}
+
+function decorateInline(ctx: Ctx, text: string, base: number) {
+	for (const m of text.matchAll(INLINE)) {
+		const g = m.groups!;
+		const from = base + m.index;
+		const to = from + m[0].length;
+
+		if (g.code) {
+			ctx.out.push(mark('cm-live-code').range(from, to));
+			symbol(ctx, from, from + 1);
+			symbol(ctx, to - 1, to);
+		} else if (g.image) {
+			if (ctx.active) ctx.out.push(marker.range(from, to));
+			else
+				ctx.out.push(Decoration.replace({ widget: new ImageWidget(g.src, g.alt) }).range(from, to));
+		} else if (g.mdlink) {
+			const textEnd = from + 1 + g.text.length;
+			ctx.out.push(mark('cm-live-ext', ctx.active ? undefined : g.href).range(from + 1, textEnd));
+			symbol(ctx, from, from + 1);
+			symbol(ctx, textEnd, to);
+		} else if (g.wiki) {
+			const bar = g.inner.indexOf('|');
+			const title = (bar < 0 ? g.inner : g.inner.slice(0, bar)).trim();
+			if (!title) continue;
+			// 表示名つき [[タイトル|表示名]] は表示名だけを見せる
+			const shownFrom = bar < 0 ? from + 2 : from + 2 + bar + 1;
+			pageLink(ctx, title, shownFrom, to - 2);
+			symbol(ctx, from, shownFrom);
+			symbol(ctx, to - 2, to);
+		} else if (g.url) {
+			ctx.out.push(mark('cm-live-url', ctx.active ? undefined : m[0]).range(from, to));
+		} else if (g.bold) {
+			ctx.out.push(mark('cm-live-strong').range(from + 2, to - 2));
+			symbol(ctx, from, from + 2);
+			symbol(ctx, to - 2, to);
+		} else if (g.strike) {
+			ctx.out.push(mark('cm-live-strike').range(from + 2, to - 2));
+			symbol(ctx, from, from + 2);
+			symbol(ctx, to - 2, to);
+		} else if (g.tag) {
+			pageLink(ctx, m[0].slice(1), from, to);
+		}
+	}
+}
+
+function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
+	const { out } = ctx;
+	if (code !== 0) {
+		out.push((code === 1 ? lineDeco.fence : lineDeco.code).range(from));
+		return;
+	}
+
+	if (RULE.test(text)) {
+		if (!ctx.active && text.trim()) out.push(rule.range(from, from + text.length));
+		return;
+	}
+
+	let pos = 0;
+	const quote = QUOTE.exec(text);
+	if (quote) {
+		out.push(lineDeco.quote.range(from));
+		symbol(ctx, from + quote.index, from + quote[0].length);
+		pos = quote[0].length;
+	}
+
+	const rest = text.slice(pos);
+	const heading = HEADING.exec(rest);
+	const list = heading ? null : BULLET.exec(rest);
+	if (heading) {
+		out.push(lineDeco.h[heading[1].length - 1].range(from));
+		symbol(ctx, from + pos, from + pos + heading[0].length);
+		pos += heading[0].length;
+	} else if (list) {
+		const at = from + pos + list[1].length;
+		out.push((ctx.active ? marker : bullet).range(at, at + 1));
+		pos += list[0].length;
+	} else {
+		const ordered = ORDERED.exec(rest);
+		if (ordered) {
+			out.push(marker.range(from + pos, from + pos + ordered[0].length));
+			pos += ordered[0].length;
+		}
+	}
+
+	decorateInline(ctx, text.slice(pos), from + pos);
+}
+
+function build(view: EditorView, codes: Uint8Array): DecorationSet {
+	const { state } = view;
+	const { doc } = state;
+	const existing = state.field(existingField);
+
+	// カーソル（選択範囲）のある行。フォーカスがなければ全行を表示どおりに描く
+	const active = new Set<number>();
+	if (view.hasFocus) {
+		for (const r of state.selection.ranges) {
+			const last = doc.lineAt(r.to).number;
+			for (let n = doc.lineAt(r.from).number; n <= last; n++) active.add(n);
+		}
+	}
+
+	const out: Range<Decoration>[] = [];
+	let lastLine = 0;
+	for (const { from, to } of view.visibleRanges) {
+		for (let pos = from; pos <= to;) {
+			const line = doc.lineAt(pos);
+			if (line.number > lastLine) {
+				lastLine = line.number;
+				const ctx = { out, existing, active: active.has(line.number) };
+				decorateLine(ctx, line.from, line.text, codes[line.number]);
+			}
+			pos = line.to + 1;
+		}
+	}
+	return Decoration.set(out, true);
+}
+
+// ---- 拡張 ----
+
+export type LiveOptions = {
+	/** リンクをクリックしたとき（外部 URL か Cmd/Ctrl+クリックなら newTab） */
+	navigate: (href: string, newTab: boolean) => void;
+};
+
+export function livePreview({ navigate }: LiveOptions) {
+	const plugin = ViewPlugin.fromClass(
+		class {
+			decorations: DecorationSet;
+			codes: Uint8Array;
+			constructor(view: EditorView) {
+				this.codes = codeLines(view.state.doc);
+				this.decorations = build(view, this.codes);
+			}
+			update(u: ViewUpdate) {
+				if (u.docChanged) this.codes = codeLines(u.state.doc);
+				// IME 変換中に装飾を組み替えると変換が途切れるので、位置の追従だけにする
+				if (u.view.composing) {
+					this.decorations = this.decorations.map(u.changes);
+					return;
+				}
+				const existingChanged = u.transactions.some((tr) =>
+					tr.effects.some((e) => e.is(setExisting))
+				);
+				if (
+					u.docChanged ||
+					u.selectionSet ||
+					u.viewportChanged ||
+					u.focusChanged ||
+					existingChanged
+				) {
+					this.decorations = build(u.view, this.codes);
+				}
+			}
+		},
+		{ decorations: (v) => v.decorations }
+	);
+
+	const clicks = EditorView.domEventHandlers({
+		mousedown(event) {
+			if (event.button !== 0) return false;
+			const target = (event.target as Element | null)?.closest<HTMLElement>('[data-href]');
+			const href = target?.dataset.href;
+			if (!href) return false;
+			event.preventDefault();
+			navigate(href, /^https?:/.test(href) || event.metaKey || event.ctrlKey);
+			return true;
+		}
+	});
+
+	return [existingField, plugin, clicks];
+}

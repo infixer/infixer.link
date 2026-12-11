@@ -1,30 +1,47 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { EditorState } from '@codemirror/state';
-	import { EditorView, keymap, placeholder } from '@codemirror/view';
+	import {
+		EditorView,
+		drawSelection,
+		highlightActiveLine,
+		keymap,
+		placeholder
+	} from '@codemirror/view';
 	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
-	import { lightHighlight } from '../editor/highlight.ts';
+	import { existingField, linkKeys, livePreview, setExisting } from '../editor/live.ts';
 
 	type Props = {
 		title: string;
 		body: string;
 		rev: string | null;
-		/** 保存が反映されたあと（プレビューやバックリンクの再取得に使う） */
+		/** 本文中のリンク先のうち実在するもののキー */
+		existing: string[];
+		/**
+		 * 開いたときにカーソルを末尾に置いてすぐ書けるようにするか。
+		 * 'end' は末尾までスクロール、'quiet' はスクロールしない（カレンダーの下に置くとき）
+		 */
+		autofocus?: 'end' | 'quiet' | false;
+		/** 保存が反映されたあと */
 		onsaved?: () => void;
+		/** 保存した本文のリンク先が変わったとき（関連ページを取り直す） */
+		onlinkschange?: () => void;
 	};
-	let { title, body, rev, onsaved }: Props = $props();
+	let { title, body, rev, existing, autofocus = false, onsaved, onlinkschange }: Props = $props();
 
 	type Status = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error';
 	let status: Status = $state('saved');
 	let conflict: { body: string; rev: string } | null = $state(null);
 
 	let host: HTMLDivElement;
-	let view: EditorView;
+	let view: EditorView | undefined;
 
 	// 保存の状態（描画に関係しないので $state にしない）
 	let baseRev: string | null = null;
 	let lastSaved = '';
+	let lastLinks = new Set<string>();
 	let saving = false;
 	let queued = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -37,8 +54,13 @@
 		timer = setTimeout(save, SAVE_DELAY);
 	}
 
+	function sameSet(a: Set<string>, b: Set<string>) {
+		return a.size === b.size && [...a].every((k) => b.has(k));
+	}
+
 	async function save({ keepalive = false } = {}) {
 		clearTimeout(timer);
+		if (!view) return;
 		if (saving) {
 			queued = true;
 			return;
@@ -62,6 +84,11 @@
 				lastSaved = text;
 				status = view.state.doc.toString() === text ? 'saved' : 'dirty';
 				onsaved?.();
+				const links = linkKeys(text);
+				if (!sameSet(links, lastLinks)) {
+					lastLinks = links;
+					onlinkschange?.();
+				}
 			} else if (res.status === 409) {
 				const { current } = (await res.json()) as { current: { body: string; rev: string } | null };
 				resolveConflict(current);
@@ -84,6 +111,7 @@
 	 * サーバー側が「最後に保存した内容 + 末尾への追加」なら追加分を手元に足して保存し直す。
 	 */
 	function resolveConflict(current: { body: string; rev: string } | null) {
+		if (!view) return;
 		if (!current) {
 			// どこかで削除された → 作り直す
 			baseRev = null;
@@ -115,7 +143,7 @@
 	}
 
 	function takeTheirs() {
-		if (!conflict) return;
+		if (!conflict || !view) return;
 		view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: conflict.body } });
 		baseRev = conflict.rev;
 		lastSaved = conflict.body;
@@ -138,22 +166,37 @@
 		};
 	}
 
+	function navigate(href: string, newTab: boolean) {
+		if (newTab) window.open(href, '_blank', 'noopener,noreferrer');
+		else void goto(href);
+	}
+
 	/** ページを離れる前に未保存分を送る */
 	function flush() {
 		if (status === 'dirty') void save({ keepalive: true });
 	}
 
+	// 保存後の再読み込みで実在リンクが変わったら、未作成リンクの色を塗り直す
+	$effect(() => {
+		const keys = new Set(existing);
+		view?.dispatch({ effects: setExisting.of(keys) });
+	});
+
 	onMount(() => {
 		baseRev = rev;
 		lastSaved = body;
+		lastLinks = linkKeys(body);
 
-		view = new EditorView({
+		const editor = new EditorView({
 			parent: host,
 			state: EditorState.create({
 				doc: body,
 				extensions: [
+					existingField.init(() => new Set(existing)),
 					history(),
-					lightHighlight,
+					drawSelection({ cursorBlinkRate: 1000 }),
+					highlightActiveLine(),
+					livePreview({ navigate }),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
 						{
@@ -168,23 +211,31 @@
 						...historyKeymap
 					]),
 					EditorView.lineWrapping,
-					placeholder('書きはじめる…  [[ でリンク'),
+					EditorView.contentAttributes.of({ 'aria-label': `${title} の本文` }),
+					placeholder('書きはじめる…  [[ でリンク、# で見出し'),
 					EditorView.updateListener.of((u) => {
 						if (u.docChanged) schedule();
 					})
 				]
 			})
 		});
+		view = editor;
 
-		// すぐ書けるように末尾にカーソル
-		view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
-		view.focus();
+		if (autofocus) {
+			// すぐ書けるように末尾にカーソル
+			editor.dispatch({
+				selection: { anchor: editor.state.doc.length },
+				scrollIntoView: autofocus === 'end'
+			});
+			editor.contentDOM.focus({ preventScroll: autofocus === 'quiet' });
+		}
 
 		window.addEventListener('pagehide', flush);
 		return () => {
 			window.removeEventListener('pagehide', flush);
 			flush();
-			view.destroy();
+			editor.destroy();
+			view = undefined;
 		};
 	});
 
@@ -209,58 +260,195 @@
 {/if}
 
 <style>
-	.editor {
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-		background: var(--color-bg);
-	}
-
+	/* 本文の表示（.prose）と同じ見た目にして、ページそのものを編集している感覚にする */
 	.editor :global(.cm-editor) {
-		min-block-size: 50dvh;
 		font-size: var(--text-base);
+		color: inherit;
+		background: transparent;
 	}
 
 	.editor :global(.cm-editor.cm-focused) {
-		outline: 2px solid var(--color-focus);
-		outline-offset: -1px;
+		outline: none;
 	}
 
 	.editor :global(.cm-scroller) {
 		font-family: var(--font-sans);
-		line-height: 1.8;
+		line-height: 1.75;
 	}
 
 	.editor :global(.cm-content) {
-		padding: var(--space-4);
+		min-block-size: 12rem;
+		padding-block: 0 var(--space-8);
 	}
 
-	.editor :global(.cm-x-link),
-	.editor :global(.cm-x-tag) {
-		color: var(--color-link);
+	.editor :global(.cm-line) {
+		padding-inline: var(--space-2);
+		border-radius: 4px;
 	}
 
-	.editor :global(.cm-x-url) {
+	/* ---- カーソルと選択範囲（ダークモードでも見えるように色を明示する） ---- */
+	.editor :global(.cm-content) {
+		caret-color: var(--color-caret);
+	}
+
+	.editor :global(.cm-cursor),
+	.editor :global(.cm-dropCursor) {
+		border-inline-start: 2px solid var(--color-caret);
+		margin-inline-start: -1px;
+	}
+
+	.editor :global(.cm-selectionBackground),
+	.editor :global(.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground) {
+		background: var(--color-selection);
+	}
+
+	/* カーソルのある行（＝記法が見えている行）をうっすら示す */
+	.editor :global(.cm-activeLine) {
+		background: transparent;
+	}
+
+	.editor :global(.cm-focused .cm-activeLine) {
+		background: var(--color-active-line);
+	}
+
+	.editor :global(.cm-placeholder) {
 		color: var(--color-muted);
+	}
+
+	/* ---- ライブプレビュー ---- */
+	.editor :global(.cm-live-marker) {
+		color: var(--color-muted);
+	}
+
+	.editor :global(.cm-live-h) {
+		font-weight: 700;
+		line-height: 1.4;
+		padding-block: var(--space-3) var(--space-1);
+	}
+
+	.editor :global(.cm-live-h1) {
+		font-size: var(--text-xl);
+	}
+
+	.editor :global(.cm-live-h2) {
+		font-size: var(--text-lg);
+	}
+
+	.editor :global(.cm-live-quote) {
+		color: var(--color-muted);
+		border-inline-start: 3px solid var(--color-border);
+		border-radius: 0;
+		padding-inline-start: var(--space-3);
+	}
+
+	.editor :global(.cm-live-fence),
+	.editor :global(.cm-live-codeblock) {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		background: var(--color-surface);
+		border-radius: 0;
+	}
+
+	.editor :global(.cm-live-fence) {
+		color: var(--color-muted);
+	}
+
+	.editor :global(.cm-live-code) {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		padding: 0.1em 0.2em;
+		background: var(--color-surface);
+		border-radius: 4px;
+	}
+
+	.editor :global(.cm-live-link),
+	.editor :global(.cm-live-ext) {
+		color: var(--color-link);
+		font-weight: 500;
+	}
+
+	.editor :global(.cm-live-link.is-missing) {
+		color: var(--color-link-missing);
+	}
+
+	.editor :global(.cm-live-url) {
+		color: var(--color-link);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+	}
+
+	.editor :global([data-href]) {
+		cursor: pointer;
+	}
+
+	.editor :global([data-href]:hover) {
 		text-decoration: underline;
 	}
 
-	.editor :global(.cm-x-heading) {
+	.editor :global(.cm-live-strong) {
 		font-weight: 700;
 	}
 
-	.editor :global(.cm-x-quote) {
+	.editor :global(.cm-live-strike) {
+		text-decoration: line-through;
 		color: var(--color-muted);
 	}
 
+	.editor :global(.cm-live-bullet) {
+		display: inline-block;
+		inline-size: 1ch;
+		color: var(--color-muted);
+	}
+
+	.editor :global(.cm-live-hr) {
+		display: block;
+		block-size: 0.875em;
+		border-block-end: 1px solid var(--color-border);
+		margin-block-end: 0.875em;
+	}
+
+	.editor :global(.cm-live-image) {
+		display: inline-block;
+		vertical-align: text-top;
+		max-inline-size: 100%;
+		max-block-size: 24rem;
+		border-radius: var(--radius);
+		margin-block: var(--space-1);
+	}
+
+	/* ---- 補完 ---- */
+	.editor :global(.cm-tooltip) {
+		color: var(--color-text);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-pop);
+	}
+
+	.editor :global(.cm-tooltip-autocomplete ul li[aria-selected]) {
+		color: var(--color-on-accent);
+		background: var(--color-accent);
+	}
+
+	/* ---- 保存状態（右下に小さく） ---- */
 	.status {
-		margin-block: var(--space-2) 0;
+		position: fixed;
+		inset-block-end: var(--space-4);
+		inset-inline-end: var(--space-4);
+		margin: 0;
+		padding: var(--space-1) var(--space-3);
 		font-size: var(--text-xs);
 		color: var(--color-muted);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: 999px;
+		pointer-events: none;
 	}
 
 	.status[data-status='error'],
 	.status[data-status='conflict'] {
 		color: var(--color-danger);
+		border-color: var(--color-danger);
 	}
 
 	.conflict {

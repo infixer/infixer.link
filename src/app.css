@@ -40,6 +40,21 @@
 		--color-link-missing: light-dark(#b23a55, #ff8fa6);
 		--color-focus: light-dark(#1a5bb8, #82b1ff);
 		--color-danger: light-dark(#b3261e, #ff8a80);
+		--color-accent: light-dark(#1a5bb8, #82b1ff);
+		--color-on-accent: light-dark(#ffffff, #10131a);
+		--color-mark: light-dark(#fff0a8, #5c4d00);
+
+		/* 編集：カーソルはどちらのテーマでも目立つ色、カーソル行はうっすら */
+		--color-caret: light-dark(#e5484d, #ff6b70);
+		--color-selection: light-dark(#cfe0ff, #2c4677);
+		--color-active-line: light-dark(#f7f7f4, #1b1b20);
+
+		/* カレンダー：日曜は赤、土曜は青 */
+		--color-sunday: light-dark(#c4314b, #ff8fa6);
+		--color-saturday: light-dark(#2563c9, #82b1ff);
+
+		--shadow-card: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.3));
+		--shadow-pop: 0 8px 24px light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.5));
 
 		--font-sans: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
 		--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -116,10 +131,16 @@
 
 @layer layout {
 	.site-header {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 20;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-4);
-		padding: var(--space-3) var(--space-4);
+		gap: var(--space-2) var(--space-4);
+		padding: var(--space-2) var(--space-4);
+		background: color-mix(in srgb, var(--color-bg) 92%, transparent);
+		backdrop-filter: blur(8px);
 		border-block-end: 1px solid var(--color-border);
 	}
 
@@ -149,6 +170,28 @@
 	.page-header time {
 		font-size: var(--text-sm);
 		color: var(--color-muted);
+	}
+
+	.page-header h2 {
+		font-size: var(--text-lg);
+	}
+
+	/* カレンダー：広い画面では右にその日のページ、狭い画面では下に */
+	.calendar-page {
+		display: grid;
+		gap: var(--space-8);
+	}
+
+	@media (width >= 72rem) {
+		.calendar-page {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+			align-items: start;
+		}
+
+		.calendar-page > .day {
+			position: sticky;
+			inset-block-start: 4.5rem;
+		}
 	}
 }
 
