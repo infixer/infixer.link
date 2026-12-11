@@ -1,0 +1,11 @@
+{
+	"categories": { "correctness": "error", "suspicious": "warn" },
+	"env": { "browser": true, "es2024": true },
+	"rules": {
+		// 本文の HTML は markdown-it（html: false）で生成したものだけ。使う箇所で個別に許可する
+		"svelte/no-at-html-tags": "error",
+		// base path を使わない（常に /）ので resolve() は不要。URL は titleToPath() に集約している
+		"svelte/no-navigation-without-resolve": "off"
+	},
+	"ignorePatterns": [".svelte-kit/**", ".cloudflare/**", "static/**"]
+}

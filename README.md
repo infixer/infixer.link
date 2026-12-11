@@ -1,1 +1,89 @@
 # infixer.link
+
+自分用のデジタルガーデン。Cosense のようにバックリンクでたどれて、すぐ書けて、日付ページに何でも追記できる。
+
+- 公開（読み取り専用）: `infixer.link` … JavaScript なし。HTML と CSS だけ
+- 編集（自分だけ）: `edit.infixer.link` … Cloudflare Access で保護
+
+## 構成
+
+|                            |                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                       |
+| API                        | Hono（`/api/*`、編集ホストのみ）                                                         |
+| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                             |
+| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）                                                 |
+| CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                     |
+| Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的） |
+
+```
+src/
+  hooks.ts             編集ホストなら /__edit/* に振り分け（reroute）
+  hooks.server.ts      公開ホストからの API・編集ルートを遮断、編集ホストで Access JWT を検証
+  lib/markup/          記法（Markdown + [[リンク]] + #タグ）。記法の知識はここだけ
+  lib/title.ts         タイトル ⇄ URL、日付ページ
+  lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop）
+  lib/server/api.ts    Hono の API
+  routes/(public)/     公開ページ（csr = false）
+  routes/__edit/       編集ページ
+migrations/            D1 のスキーマ
+```
+
+## 記法
+
+- `[[ページ名]]` / `[[ページ名|表示名]]` … ページリンク（存在しないページへのリンクも可）
+- `#タグ` … ページリンクと同じ扱い
+- それ以外は Markdown（改行はそのまま改行）
+- 日付ページのタイトルは `2026/12/11`（URL は `/2026/12/11`）
+
+記法を変えるときは `src/lib/markup/` を差し替えて、全ページの本文を変換し、`links` を作り直す。
+
+## API（編集ホスト）
+
+|                        |                                                                             |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `GET /api/titles?q=`   | タイトル補完                                                                |
+| `GET /api/page?title=` | 本文と rev                                                                  |
+| `PUT /api/page`        | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除 |
+| `POST /api/append`     | `{ text, title? }` を末尾に追記（title を省略すると今日の日付ページ）       |
+
+追記はいつも末尾に入るので、エディタを開いたまま追記されても自動でマージされる。
+
+## ツール
+
+```sh
+pnpm lint     # rsvelte format lint --check（CI 用）
+pnpm format   # rsvelte format
+pnpm check    # cf workers types → svelte-kit sync → rsvelte typecheck
+pnpm test     # vitest
+```
+
+rsvelte は Svelte 5 の runes モード専用。`export let` や `$:` などの legacy 構文は書かない（型チェックが正しく動かなくなる）。
+設定は `.oxlintrc.json`（lint）、`.oxfmtrc.json`（format）。
+
+## ローカル開発
+
+Cloudflare 側の操作はすべて [`cf` CLI](https://developers.cloudflare.com/cf/) で行う（Wrangler は使わない）。設定は `cloudflare.config.ts`。
+
+```sh
+pnpm install
+pnpm db:migrate   # ローカル D1 にスキーマを適用（.cloudflare/state に保存）
+pnpm dev
+```
+
+- 公開側: http://localhost:5173
+- 編集側: http://edit.localhost:5173 （`vite dev` のときだけ認証なし）
+
+ローカルの D1 は `cloudflare.config.ts` の `LOCAL_D1_ID` で決まる（cf の D1 コマンドは名前でなく ID を要求するため）。
+データを消したいときは `.cloudflare/state` を削除して `pnpm db:migrate`。
+
+## デプロイ（未実施）
+
+1. `pnpm exec cf auth login`
+2. `pnpm build && pnpm deploy`（D1 は初回に自動で作成される → 表示された ID を `cloudflare.config.ts` の `id` に書く）
+3. `pnpm exec cf d1 migrations apply <DATABASE_ID>`（`--local` なしで本番に適用）
+4. Zero Trust → Access で `edit.infixer.link` を Self-hosted アプリケーションとして登録し、自分だけを許可
+5. `cloudflare.config.ts` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` を設定（空のままだと編集側は常に 403）
+6. `domains: ['infixer.link', 'edit.infixer.link']` を有効にし、`workersDev` / `previewUrls` を false にして再デプロイ
+
+`pnpm exec cf deploy --dry-run` でアップロードせずに中身（バインディングなど）を確認できる。

@@ -1,0 +1,231 @@
+/*
+ * CSS の約束ごと
+ * - グローバルなスタイルはこのファイルだけ。@layer で優先順位を固定する
+ *     reset < tokens < base < layout < prose
+ *   （.svelte の <style> はレイヤー外＝常にこれらより強い。コンポーネント固有はそちらに書く）
+ * - 色・余白・文字サイズは必ずトークン（カスタムプロパティ）を使う
+ * - 詳細度を上げない：ID セレクタと !important は使わない。基礎スタイルは :where() で包む
+ * - 物理方向（left/top）ではなく論理プロパティ（inline/block）を使う
+ */
+@layer reset, tokens, base, layout, prose;
+
+@layer reset {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+
+	:where(body, h1, h2, h3, h4, p, figure, blockquote, dl, dd) {
+		margin: 0;
+	}
+
+	:where(img, svg, video) {
+		display: block;
+		max-inline-size: 100%;
+		block-size: auto;
+	}
+}
+
+@layer tokens {
+	:root {
+		color-scheme: light dark;
+
+		--color-bg: light-dark(#ffffff, #141417);
+		--color-surface: light-dark(#f5f5f2, #1e1e23);
+		--color-text: light-dark(#1d1d1f, #e6e6e9);
+		--color-muted: light-dark(#6b6b72, #9c9ca5);
+		--color-border: light-dark(#e3e3de, #2f2f36);
+		--color-link: light-dark(#1a5bb8, #82b1ff);
+		--color-link-missing: light-dark(#b23a55, #ff8fa6);
+		--color-focus: light-dark(#1a5bb8, #82b1ff);
+		--color-danger: light-dark(#b3261e, #ff8a80);
+
+		--font-sans: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+		--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+		--text-xs: 0.75rem;
+		--text-sm: 0.875rem;
+		--text-base: 1rem;
+		--text-lg: 1.25rem;
+		--text-xl: 1.625rem;
+
+		--space-1: 0.25rem;
+		--space-2: 0.5rem;
+		--space-3: 0.75rem;
+		--space-4: 1rem;
+		--space-6: 1.5rem;
+		--space-8: 2rem;
+
+		--radius: 6px;
+		--measure: 44rem;
+		--measure-wide: 80rem;
+	}
+}
+
+@layer base {
+	body {
+		font-family: var(--font-sans);
+		font-size: var(--text-base);
+		line-height: 1.75;
+		color: var(--color-text);
+		background: var(--color-bg);
+		-webkit-text-size-adjust: 100%;
+		text-rendering: optimizeLegibility;
+	}
+
+	:where(a) {
+		color: var(--color-link);
+		text-decoration: none;
+	}
+
+	:where(a:hover) {
+		text-decoration: underline;
+	}
+
+	:where(:focus-visible) {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
+	}
+
+	:where(h1) {
+		font-size: var(--text-xl);
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+
+	:where(button) {
+		font: inherit;
+		color: inherit;
+		padding: var(--space-1) var(--space-3);
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
+
+@layer layout {
+	.site-header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+		padding: var(--space-3) var(--space-4);
+		border-block-end: 1px solid var(--color-border);
+	}
+
+	.site-name {
+		font-weight: 700;
+		color: var(--color-text);
+	}
+
+	.container {
+		max-inline-size: var(--measure);
+		margin-inline: auto;
+		padding: var(--space-6) var(--space-4) var(--space-8);
+	}
+
+	.container--wide {
+		max-inline-size: var(--measure-wide);
+	}
+
+	.page-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2) var(--space-4);
+		margin-block-end: var(--space-3);
+	}
+
+	.page-header time {
+		font-size: var(--text-sm);
+		color: var(--color-muted);
+	}
+}
+
+/* 本文（Markdown から生成した HTML） */
+@layer prose {
+	.prose {
+		overflow-wrap: anywhere;
+	}
+
+	.prose > * + * {
+		margin-block-start: var(--space-3);
+	}
+
+	.prose :where(h1, h2, h3, h4) {
+		margin-block: var(--space-6) var(--space-2);
+		line-height: 1.4;
+	}
+
+	.prose :where(h2) {
+		font-size: var(--text-lg);
+	}
+
+	.prose :where(h3, h4) {
+		font-size: var(--text-base);
+	}
+
+	/* Cosense のような詰まった箇条書き */
+	.prose :where(ul, ol) {
+		padding-inline-start: 1.25em;
+		margin-block: 0;
+	}
+
+	.prose :where(li > ul, li > ol) {
+		margin-block: 0;
+	}
+
+	.prose :where(blockquote) {
+		padding-inline-start: var(--space-3);
+		border-inline-start: 3px solid var(--color-border);
+		color: var(--color-muted);
+	}
+
+	.prose :where(code) {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		padding: 0.1em 0.3em;
+		background: var(--color-surface);
+		border-radius: 4px;
+	}
+
+	.prose :where(pre) {
+		padding: var(--space-3);
+		overflow-x: auto;
+		background: var(--color-surface);
+		border-radius: var(--radius);
+	}
+
+	.prose :where(pre code) {
+		padding: 0;
+		background: none;
+	}
+
+	.prose :where(img) {
+		max-block-size: 24rem;
+		border-radius: var(--radius);
+	}
+
+	.prose :where(hr) {
+		border: none;
+		border-block-start: 1px solid var(--color-border);
+	}
+
+	.prose .page-link {
+		font-weight: 500;
+	}
+
+	.prose .page-link.is-missing {
+		color: var(--color-link-missing);
+	}
+}

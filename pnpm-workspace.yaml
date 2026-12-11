@@ -1,0 +1,6 @@
+allowBuilds:
+  workerd: true
+  esbuild: true
+engineStrict: true
+minimumReleaseAgeExclude:
+  - cf@1.1.0
