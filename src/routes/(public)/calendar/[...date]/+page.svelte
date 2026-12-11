@@ -1,15 +1,13 @@
 <script lang="ts">
 	import MonthCalendar from '#lib/components/MonthCalendar.svelte';
-	import { SITE_NAME } from '#lib/config.ts';
+	import Meta from '#lib/components/Meta.svelte';
 	import { titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head>
-	<title>{data.month.label} - {SITE_NAME}</title>
-</svelte:head>
+<Meta title={data.month.label} type="website" />
 
 <div class="container container--wide calendar-page">
 	<MonthCalendar month={data.month} />

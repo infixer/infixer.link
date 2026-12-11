@@ -1,11 +1,14 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { Card } from '../cards.ts';
 	import { titleToPath } from '../title.ts';
 
-	let { cards }: { cards: Card[] } = $props();
+	/** first: 先頭に置く要素（「新しいページ」カードなど） */
+	let { cards, first }: { cards: Card[]; first?: Snippet } = $props();
 </script>
 
 <ul class="cards">
+	{#if first}<li>{@render first()}</li>{/if}
 	{#each cards as card (card.title)}
 		<li>
 			<a class="card" href={titleToPath(card.title)}>
@@ -37,7 +40,8 @@
 		list-style: none;
 	}
 
-	.card {
+	.card,
+	.cards :global(.card-like) {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);

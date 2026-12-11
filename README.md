@@ -12,6 +12,7 @@
 | ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                       |
 | API                        | Hono（`/api/*`、編集ホストのみ）                                                         |
 | DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                             |
+| 画像                       | R2（`infixer-link-media`。今は OGP 画像だけ）                                            |
 | エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー     |
 | 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）              |
 | CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                     |
@@ -44,7 +45,17 @@ migrations/            D1 のスキーマ
 
 - 編集ホストでは、ページそのものをその場で編集する（カーソルのある行だけ記法が見える。ほかの行のリンクはクリックで移動）
 - 検索窓は ⌘K。編集ホストでは入力しながら候補が出て、無いページはそのまま作れる
-- `/calendar` `/search` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
+- 新しいページは、編集ホストのトップ先頭の「＋ 新しいページ」カードか、検索窓の「新しく作る」から（書きはじめたときに作られる）
+- `/calendar` `/search` `/og` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
+
+## OGP 画像
+
+infixer.net と同じデザイン（暗い背景の中央にタイトル、左下にアバター、右下にドメイン）。
+
+- Workers の無料プランは CPU 10ms までなので、サーバーでは作らない。編集画面でページを保存（または画像のないページを開く）と、ブラウザの Web Worker が satori + resvg で作り、R2 に保存する
+- 公開側の `og:image` は `/og/ページ名.png`。まだ画像がなければ共通画像 `static/og.png` に転送
+- フォントは Noto Sans JP（Google Fonts からタイトルの文字だけを `/api/og/font` 経由で取得）
+- デザインは `src/lib/og/template.ts`。変えたら `OG_VERSION`（`src/lib/og/constants.ts`）を上げると、開いたページから作り直される。共通画像は `pnpm og:default` で作り直す
 
 ## 記法
 
@@ -61,6 +72,7 @@ migrations/            D1 のスキーマ
 | ---------------------- | --------------------------------------------------------------------------- |
 | `GET /api/titles?q=`   | タイトル補完                                                                |
 | `GET /api/search?q=`   | キーワード検索（検索窓の候補）                                              |
+| `PUT /api/og?title=`   | OGP 画像（PNG）を保存                                                       |
 | `GET /api/page?title=` | 本文と rev                                                                  |
 | `PUT /api/page`        | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除 |
 | `POST /api/append`     | `{ text, title? }` を末尾に追記（title を省略すると今日の日付ページ）       |

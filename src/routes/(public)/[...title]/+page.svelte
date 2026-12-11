@@ -1,15 +1,18 @@
 <script lang="ts">
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
-	import { SITE_NAME } from '#lib/config.ts';
+	import Meta from '#lib/components/Meta.svelte';
+	import { titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head>
-	<title>{data.title} - {SITE_NAME}</title>
-</svelte:head>
+<Meta
+	title={data.title}
+	description={data.description}
+	image={data.exists ? `/og${titleToPath(data.title)}.png` : '/og.png'}
+/>
 
 <div class="container">
 	<article>

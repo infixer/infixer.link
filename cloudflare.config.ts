@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => ({
 				name: 'infixer-link',
 				id: mode === 'development' ? LOCAL_D1_ID : PRODUCTION_D1_ID
 			}),
+			// 画像（今は OGP 画像だけ。og/<版>/<タイトルのキー>.png）
+			MEDIA: bindings.r2({ name: 'infixer-link-media' }),
 			// Cloudflare Access（アプリ「infixer.link edit」）。Worker 側でも JWT を検証する。
 			// 空にすると編集ホストは常に 403（fail closed）
 			ACCESS_TEAM_DOMAIN: bindings.text('hidden-wildflower-3b2f.cloudflareaccess.com'),

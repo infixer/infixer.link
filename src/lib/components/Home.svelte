@@ -2,14 +2,25 @@
 	import type { Card } from '../cards.ts';
 	import { SITE_NAME } from '../config.ts';
 	import CardGrid from './CardGrid.svelte';
+	import NewPageCard from './NewPageCard.svelte';
 
-	type Props = { cards: Card[]; prevHref: string | null; nextHref: string | null };
-	let { cards, prevHref, nextHref }: Props = $props();
+	type Props = {
+		cards: Card[];
+		prevHref: string | null;
+		nextHref: string | null;
+		/** 編集側：先頭に「新しいページ」カードを出す */
+		editable?: boolean;
+	};
+	let { cards, prevHref, nextHref, editable = false }: Props = $props();
 </script>
 
 <h1 class="visually-hidden">{SITE_NAME}</h1>
 
-{#if cards.length > 0}
+{#if editable}
+	<CardGrid {cards}>
+		{#snippet first()}<NewPageCard />{/snippet}
+	</CardGrid>
+{:else if cards.length > 0}
 	<CardGrid {cards} />
 {:else}
 	<p class="empty">まだページがありません</p>

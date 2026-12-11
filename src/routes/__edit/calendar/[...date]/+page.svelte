@@ -29,6 +29,7 @@
 					body={data.day.body}
 					rev={data.day.rev}
 					existing={data.day.existing}
+					og={data.og}
 					autofocus="quiet"
 					onsaved={invalidateAll}
 				/>

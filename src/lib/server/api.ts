@@ -2,7 +2,9 @@ import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { titleKey } from '../title.ts';
+import { loadGoogleFont } from '../og/font.ts';
 import { todayTitle } from './date.ts';
+import { ogObjectKey } from './og.ts';
 import { appendToPage, getSource, savePage, searchTitles } from './db.ts';
 import { loadSearch } from './views.ts';
 
@@ -13,6 +15,8 @@ import { loadSearch } from './views.ts';
 type Env = { Bindings: Cloudflare.Env };
 
 const MAX_BODY_CHARS = 500_000;
+const MAX_OG_BYTES = 1_000_000;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {
 	// JSON 以外を受け付けない → クロスオリジンからは必ずプリフライトになり CSRF を防げる
@@ -45,6 +49,34 @@ export const api = new Hono<Env>()
 	.get('/search', async (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 8, 1), 20);
 		return c.json(await loadSearch(c.env.DB, c.req.query('q') ?? '', limit));
+	})
+	// OGP 画像用のフォント（ブラウザで作るときに使う。Google Fonts から TTF のサブセットを中継）
+	.get('/og/font', async (c) => {
+		const weight = c.req.query('weight') === '700' ? 700 : 400;
+		const text = (c.req.query('text') ?? '').slice(0, 300);
+		if (!text) throw new HTTPException(400, { message: 'text required' });
+		const font = await loadGoogleFont(text, weight);
+		return c.body(font, 200, {
+			'content-type': 'font/ttf',
+			'cache-control': 'private, max-age=86400'
+		});
+	})
+	// ブラウザで作った OGP 画像を保存する
+	.put('/og', async (c) => {
+		if (c.req.header('content-type') !== 'image/png') {
+			throw new HTTPException(415, { message: 'image/png only' });
+		}
+		const title = c.req.query('title') ?? '';
+		if (!titleKey(title)) throw new HTTPException(400, { message: 'title required' });
+		const png = new Uint8Array(await c.req.arrayBuffer());
+		if (png.byteLength > MAX_OG_BYTES) throw new HTTPException(413, { message: 'too large' });
+		if (!PNG_SIGNATURE.every((b, i) => png[i] === b)) {
+			throw new HTTPException(400, { message: 'not a png' });
+		}
+		await c.env.MEDIA.put(ogObjectKey(title), png, {
+			httpMetadata: { contentType: 'image/png' }
+		});
+		return c.json({ ok: true });
 	})
 	.get('/page', async (c) => {
 		const title = c.req.query('title');

@@ -7,9 +7,9 @@
 </script>
 
 <svelte:head>
-	<title>{SITE_NAME}</title>
+	<title>✎ {SITE_NAME}</title>
 </svelte:head>
 
 <div class="container container--wide">
-	<Home cards={data.cards} prevHref={data.prevHref} nextHref={data.nextHref} />
+	<Home cards={data.cards} prevHref={data.prevHref} nextHref={data.nextHref} editable />
 </div>

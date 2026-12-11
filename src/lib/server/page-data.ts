@@ -1,5 +1,6 @@
 import type { Card, TwoHopGroup } from '../cards.ts';
 import { renderHtml } from '../markup/index.ts';
+import { summarize } from '../markup/summary.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 import { toCard } from './cards.ts';
 import { formatDate, parseDateTitle, shiftDateTitle } from './date.ts';
@@ -10,6 +11,8 @@ export type PageData = {
 	exists: boolean;
 	/** 公開側だけ（編集側はエディタが本文をそのまま描く） */
 	html: string;
+	/** 本文の冒頭（meta description・OGP 用） */
+	description: string;
 	body: string;
 	rev: string | null;
 	/** 更新日（2026/12/11） */
@@ -44,6 +47,7 @@ export async function loadPage(
 		title: page?.title ?? requested,
 		exists: page !== null,
 		html: page && html ? renderHtml(page.body, { exists: (k) => view.existing.has(k) }) : '',
+		description: page ? summarize(page.body, 120).text : '',
 		body: page?.body ?? '',
 		rev: page?.rev ?? null,
 		updated: page ? formatDate(page.updated_at) : null,

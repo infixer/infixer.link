@@ -35,6 +35,7 @@
 				body={data.body}
 				rev={data.rev}
 				existing={data.existing}
+				og={data.og}
 				autofocus={!data.exists || data.daily ? 'end' : false}
 				onlinkschange={invalidateAll}
 			/>
