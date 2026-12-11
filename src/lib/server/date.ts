@@ -57,6 +57,11 @@ export function todayTitle(): string {
 	return dateTitle(today());
 }
 
+/** いまの日時を分まで（2026-12-11 20:30）。タイトルなしで作るページの仮の名前に使う */
+export function nowMinuteLabel(): string {
+	return T.Now.plainDateTimeISO(TIME_ZONE).toString({ smallestUnit: 'minute' }).replace('T', ' ');
+}
+
 /** unix ms → その時点の（TIME_ZONE での）日付 */
 export function dateAt(epochMs: number): PlainDate {
 	return T.Instant.fromEpochMilliseconds(epochMs).toZonedDateTimeISO(TIME_ZONE).toPlainDate();

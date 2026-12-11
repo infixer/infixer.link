@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
-import { titleKey } from '../title.ts';
+import { titleKey, titleProblem } from '../title.ts';
 import { loadGoogleFont } from '../og/font.ts';
-import { todayTitle } from './date.ts';
+import { isDateTitle, todayTitle } from './date.ts';
 import { ogObjectKey } from './og.ts';
-import { appendToPage, getSource, savePage, searchTitles } from './db.ts';
+import { appendToPage, getSource, renamePage, savePage, searchTitles } from './db.ts';
 import { loadSearch } from './views.ts';
 
 /**
@@ -93,6 +93,25 @@ export const api = new Hono<Env>()
 
 		const result = await savePage(c.env.DB, { title, body, baseRev });
 		return result.ok ? c.json({ rev: result.rev }) : c.json({ current: result.current }, 409);
+	})
+	// ページの名前を変える（ほかのページのリンクも書き換える）
+	.post('/rename', async (c) => {
+		const data = await readJson(c.req.raw);
+		const from = str(data.from, 'from');
+		const to = str(data.to, 'to');
+		if (!titleKey(from)) throw new HTTPException(400, { message: 'empty title' });
+		// 日付ページはカレンダーと結びついているので名前を変えない
+		if (isDateTitle(from))
+			throw new HTTPException(400, { message: '日付のページは名前を変えられません' });
+		const problem = titleProblem(to);
+		if (problem) throw new HTTPException(400, { message: problem });
+		const result = await renamePage(c.env.DB, { from, to });
+		if (!result.ok) return c.json({ error: result.reason }, 409);
+		// 古い名前の OGP 画像は使われなくなる（新しい名前の画像は次に開いたときに作られる）
+		if (titleKey(from) !== titleKey(result.title)) {
+			await c.env.MEDIA.delete(ogObjectKey(from));
+		}
+		return c.json(result);
 	})
 	.post('/append', async (c) => {
 		const data = await readJson(c.req.raw);

@@ -26,3 +26,32 @@ export function titleToPath(title: string): string {
 export function pathToTitle(rest: string): string {
 	return normalizeTitle(rest.replace(/_/g, ' '));
 }
+
+// ---- 名前を付ける・変えるとき ----
+
+/** URL の先頭がこれだと画面用のルートとぶつかる */
+const RESERVED_FIRST_SEGMENTS = new Set(['calendar', 'og', 'api', '__edit', '_app', '_new']);
+const RESERVED_TITLES = new Set(['search', '_speculation.json']);
+
+/** タイトルとして使えないときは理由を返す */
+export function titleProblem(input: string): string | null {
+	const title = normalizeTitle(input);
+	if (!title) return 'タイトルが空です';
+	if (title.length > 200) return 'タイトルが長すぎます（200 文字まで）';
+	if (/[[\]|]/.test(title)) return '[ ] | はタイトルに使えません';
+	const segments = title.split('/');
+	if (segments.some((s) => s.trim() === '')) return '/ の前後には文字が必要です';
+	const first = segments[0].toLowerCase();
+	if (RESERVED_FIRST_SEGMENTS.has(first) || RESERVED_TITLES.has(title.toLowerCase())) {
+		return `「${segments[0]}」で始まるタイトルは使えません`;
+	}
+	return null;
+}
+
+/** タイトルなしで作ったページの仮の名前（無題 2026-12-11 20:30） */
+export const UNTITLED_PREFIX = '無題 ';
+const UNTITLED_RE = /^無題 \d{4}-\d{2}-\d{2} \d{2}:\d{2}( \(\d+\))?$/;
+
+export function isUntitled(title: string): boolean {
+	return UNTITLED_RE.test(title);
+}

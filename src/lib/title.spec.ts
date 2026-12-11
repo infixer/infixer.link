@@ -17,3 +17,26 @@ describe('titleToPath / pathToTitle', () => {
 		expect(pathToTitle('New_Song')).toBe('New Song');
 	});
 });
+
+import { isUntitled, titleProblem } from './title.ts';
+
+describe('titleProblem', () => {
+	it('使えるタイトル', () => {
+		expect(titleProblem('Svelte')).toBeNull();
+		expect(titleProblem('2026/12/11')).toBeNull();
+		expect(titleProblem('searching')).toBeNull();
+	});
+	it('使えないタイトル', () => {
+		expect(titleProblem('  ')).not.toBeNull();
+		expect(titleProblem('a [b]')).not.toBeNull();
+		expect(titleProblem('a|b')).not.toBeNull();
+		expect(titleProblem('a//b')).not.toBeNull();
+		expect(titleProblem('Calendar/2026')).not.toBeNull();
+		expect(titleProblem('search')).not.toBeNull();
+	});
+	it('仮の名前を見分ける', () => {
+		expect(isUntitled('無題 2026-12-11 20:30')).toBe(true);
+		expect(isUntitled('無題 2026-12-11 20:30 (2)')).toBe(true);
+		expect(isUntitled('無題のメモ')).toBe(false);
+	});
+});

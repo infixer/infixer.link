@@ -12,6 +12,7 @@
 	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 	import { existingField, linkKeys, livePreview, setExisting } from '../editor/live.ts';
+	import { renameLinks } from '../markup/rename.ts';
 
 	type Props = {
 		title: string;
@@ -49,6 +50,12 @@
 	let host: HTMLDivElement;
 	let view: EditorView | undefined;
 
+	/**
+	 * 保存先のタイトル。開いたときに決め、名前を変えたとき（renamed）だけ変わる。
+	 * props の title はページを移る瞬間に次のページの値になるので、閉じるときの保存には使えない。
+	 */
+	let currentTitle = '';
+
 	// 保存の状態（描画に関係しないので $state にしない）
 	let baseRev: string | null = null;
 	let lastSaved = '';
@@ -64,8 +71,8 @@
 	let ogTried = false;
 
 	/** 本文のあるページに OGP 画像がなければ、Web Worker で作って R2 に保存する */
-	async function ensureOg(text: string) {
-		if (og || ogTried || !text.trim()) return;
+	async function ensureOg(text: string, force = false) {
+		if ((og && !force) || ogTried || !text.trim()) return;
 		ogTried = true;
 		// new URL(…, import.meta.url) の形にすると Vite はクライアント側だけに Worker を出力する
 		// （?worker の import だと SSR 側にも wasm が入り、Worker のサイズが 3MB 増える）
@@ -82,7 +89,7 @@
 			{ once: true }
 		);
 		// oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker の postMessage に targetOrigin はない
-		worker.postMessage({ title });
+		worker.postMessage({ title: currentTitle });
 	}
 
 	function schedule() {
@@ -113,7 +120,7 @@
 			const res = await fetch('/api/page', {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ title, body: text, baseRev }),
+				body: JSON.stringify({ title: currentTitle, body: text, baseRev }),
 				keepalive
 			});
 			if (res.ok) {
@@ -209,6 +216,48 @@
 		else void goto(href);
 	}
 
+	/**
+	 * 保存待ちのものを今すぐ保存し、終わるまで待つ（名前を変える前に使う）。
+	 * 保存できた（または保存するものがない）なら true
+	 */
+	export async function flushNow(): Promise<boolean> {
+		clearTimeout(timer);
+		for (let i = 0; i < 100; i++) {
+			if (status === 'saved' && !saving) return true;
+			if (status === 'conflict' || status === 'error') return false;
+			if (saving) await new Promise((resolve) => setTimeout(resolve, 50));
+			else await save();
+		}
+		return false;
+	}
+
+	/**
+	 * 名前を変えたあとに呼ぶ。以後の保存先を新しい名前にし、
+	 * 本文中の自分自身へのリンクも書き換え、新しい名前の OGP 画像を作る
+	 */
+	export function renamed(to: string, fromKey: string) {
+		currentTitle = to;
+		if (view) {
+			const doc = view.state.doc;
+			const before = doc.toString().split('\n');
+			const after = renameLinks(doc.toString(), fromKey, to).split('\n');
+			// 変わった行だけ置き換える（カーソルの位置を保つ）
+			const changes = after.flatMap((text, i) => {
+				if (text === before[i]) return [];
+				const line = doc.line(i + 1);
+				return [{ from: line.from, to: line.to, insert: text }];
+			});
+			if (changes.length > 0) view.dispatch({ changes });
+		}
+		ogTried = false;
+		setTimeout(() => void ensureOg(view?.state.doc.toString() ?? '', true), OG_DELAY);
+	}
+
+	/** 本文にカーソルを置く */
+	export function focus() {
+		view?.focus();
+	}
+
 	/** ページを離れる前に未保存分を送る */
 	function flush() {
 		if (status === 'dirty') void save({ keepalive: true });
@@ -221,6 +270,7 @@
 	});
 
 	onMount(() => {
+		currentTitle = title;
 		baseRev = rev;
 		lastSaved = body;
 		lastLinks = linkKeys(body);

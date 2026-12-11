@@ -1,58 +1,40 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { normalizeTitle, titleToPath } from '../title.ts';
-
-	let title = $state('');
-
-	/** そのタイトルのページを開く（なければ空のページ。書きはじめたときに作られる） */
-	function onsubmit(event: SubmitEvent) {
-		event.preventDefault();
-		const name = normalizeTitle(title);
-		if (!name) return;
-		title = '';
-		void goto(titleToPath(name));
-	}
+	import { enhance } from '$app/forms';
 </script>
 
-<form class="card-like new" {onsubmit}>
-	<label for="new-page-title">＋ 新しいページ</label>
-	<input
-		id="new-page-title"
-		bind:value={title}
-		type="text"
-		placeholder="タイトルを入れて Enter"
-		autocomplete="off"
-		enterkeyhint="go"
-	/>
-	<p class="hint">同じ名前のページがあればそれを開きます</p>
+<!-- タイトルなしで新しいページを開く。名前はページの上で後から付けられる -->
+<form method="POST" action="/?/new" use:enhance>
+	<button type="submit" class="card-like new">
+		<span class="label">＋ 新しいページ</span>
+		<span class="hint">押すとすぐ書きはじめられます。タイトルはあとから</span>
+	</button>
 </form>
 
 <style>
+	form {
+		display: contents;
+	}
+
 	.new {
+		inline-size: 100%;
+		font: inherit;
+		color: inherit;
+		text-align: start;
+		cursor: pointer;
+		background: transparent;
 		border-style: dashed;
 		box-shadow: none;
 	}
 
-	.new:focus-within {
+	.new:hover,
+	.new:focus-visible {
 		border-style: solid;
 		border-color: var(--color-link);
 	}
 
-	label {
+	.label {
 		font-weight: 700;
 		color: var(--color-link);
-		cursor: text;
-	}
-
-	input {
-		inline-size: 100%;
-		padding: var(--space-1) var(--space-2);
-		font: inherit;
-		font-size: var(--text-sm);
-		color: inherit;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: 4px;
 	}
 
 	.hint {

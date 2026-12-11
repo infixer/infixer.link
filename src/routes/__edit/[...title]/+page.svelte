@@ -1,12 +1,70 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import Editor from '#lib/components/Editor.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
+	import TitleField from '#lib/components/TitleField.svelte';
 	import { SITE_NAME } from '#lib/config.ts';
+	import { titleKey, titleProblem, titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	let editor: Editor | undefined = $state();
+
+	/*
+	 * ページを移ったらエディタを作り直す。ただし自分で名前を変えたときは作り直さない
+	 * （カーソル・取り消しの履歴・打ちかけの内容をそのまま残す）
+	 */
+	let editorKey = $state(0);
+	let shownKey = titleKey(initialTitle());
+	let renamedTo: string | null = null;
+
+	function initialTitle() {
+		return data.title;
+	}
+
+	$effect.pre(() => {
+		const key = titleKey(data.title);
+		if (key === shownKey) return;
+		shownKey = key;
+		if (key === renamedTo) {
+			renamedTo = null;
+			return;
+		}
+		editorKey++;
+	});
+
+	const RENAME_ERRORS: Record<string, string> = {
+		exists: 'その名前のページがもうあります',
+		conflict: 'ほかの場所で更新されたので変えられませんでした。もう一度試してください'
+	};
+
+	async function rename(input: string): Promise<string | null> {
+		const problem = titleProblem(input);
+		if (problem) return problem;
+		const from = data.title;
+		if (!(await editor?.flushNow())) return '本文を保存できていないので、名前を変えられません';
+
+		const res = await fetch('/api/rename', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ from, to: input })
+		}).catch(() => null);
+		if (!res) return '名前を変えられませんでした（通信エラー）';
+		const result = (await res.json().catch(() => ({}))) as { title?: string; error?: string };
+		if (!res.ok || !result.title) {
+			return RENAME_ERRORS[result.error ?? ''] ?? result.error ?? '名前を変えられませんでした';
+		}
+
+		const fromKey = titleKey(from);
+		const toKey = titleKey(result.title);
+		editor?.renamed(result.title, fromKey);
+		if (toKey !== fromKey) renamedTo = toKey;
+		// 履歴を置き換え、スクロールとフォーカスはそのまま（本文を書いている途中でも邪魔しない）
+		await goto(titleToPath(result.title), { replace: true, reset: false });
+		return null;
+	}
 </script>
 
 <svelte:head>
@@ -16,7 +74,12 @@
 <div class="container">
 	<article>
 		<header class="page-header">
-			<h1>{data.title}</h1>
+			<TitleField
+				title={data.title}
+				editable={!data.daily}
+				onrename={rename}
+				ondone={() => editor?.focus()}
+			/>
 			{#if data.updated}<time>{data.updated}</time>{/if}
 		</header>
 
@@ -28,9 +91,9 @@
 			/>
 		{/if}
 
-		<!-- ページが変わったらエディタを作り直す（保存後の再読み込みでは作り直さない） -->
-		{#key data.title}
+		{#key editorKey}
 			<Editor
+				bind:this={editor}
 				title={data.title}
 				body={data.body}
 				rev={data.rev}

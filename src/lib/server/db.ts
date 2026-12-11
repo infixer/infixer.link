@@ -1,4 +1,5 @@
 import { extractLinks } from '../markup/index.ts';
+import { renameLinks } from '../markup/rename.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 
 export type PageRow = {
@@ -201,6 +202,140 @@ function replaceLinks(db: D1Database, key: string, rev: string, body: string) {
 			)
 			.bind(key, rev, JSON.stringify(links))
 	];
+}
+
+/** base がまだ使われていなければ base、使われていれば base (2), base (3), … のうち空いているもの */
+export async function freeTitle(db: D1Database, base: string): Promise<string> {
+	const key = titleKey(base);
+	const { results } = await db
+		.prepare('SELECT key FROM pages WHERE key = ?1 OR key GLOB ?2')
+		.bind(key, `${key.replace(/[*?[\]]/g, '[$&]')} ([0-9]*)`)
+		.all<{ key: string }>();
+	const taken = new Set(results.map((r) => r.key));
+	if (!taken.has(key)) return base;
+	for (let n = 2; ; n++) {
+		if (!taken.has(`${key} (${n})`)) return `${base} (${n})`;
+	}
+}
+
+export type RenameResult =
+	| { ok: true; title: string; rewritten: number }
+	| { ok: false; reason: 'exists' | 'conflict' };
+
+/** D1 の 1 つの値の上限（2MB）に収まるよう、書き換えた本文をこの大きさごとにまとめて送る */
+const REWRITE_CHUNK_CHARS = 400_000;
+
+/**
+ * ページの名前を変え、ほかのページのリンク（[[旧名]] / #旧名）も新しい名前に書き換える。
+ * まだ無いページ（未作成リンクの先など）でも、リンクだけは書き換える。
+ * 名前を変えたページ自身の rev は変えない（開いているエディタがそのまま保存を続けられるように）。
+ * 自分自身へのリンクは、エディタの側で書き換えて保存する。
+ * 文の数を参照の数によらず一定にする（D1 の 1 回あたりのクエリ数の上限に当たらないように）。
+ */
+export async function renamePage(
+	db: D1Database,
+	input: { from: string; to: string }
+): Promise<RenameResult> {
+	const to = normalizeTitle(input.to);
+	const fromKey = titleKey(input.from);
+	const toKey = titleKey(to);
+
+	const [srcRes, dstRes, refRes] = await db.batch([
+		db.prepare('SELECT id, rev FROM pages WHERE key = ?1').bind(fromKey),
+		db.prepare('SELECT id FROM pages WHERE key = ?1').bind(toKey),
+		db
+			.prepare(
+				`SELECT p.id, p.body, p.rev FROM links l JOIN pages p ON p.id = l.from_id
+				 WHERE l.to_key = ?1`
+			)
+			.bind(fromKey)
+	]);
+	const src = srcRes.results[0] as { id: number; rev: string } | undefined;
+	const dst = dstRes.results[0] as { id: number } | undefined;
+	if (dst && dst.id !== src?.id) return { ok: false, reason: 'exists' };
+
+	const refs = (refRes.results as { id: number; body: string; rev: string }[])
+		.filter((ref) => ref.id !== src?.id)
+		.map((ref) => ({
+			id: ref.id,
+			base: ref.rev,
+			body: renameLinks(ref.body, fromKey, to),
+			old: ref.body
+		}))
+		.filter((ref) => ref.body !== ref.old)
+		.map(({ id, base, body }) => ({ id, base, body, rev: crypto.randomUUID() }));
+
+	const statements: D1PreparedStatement[] = [];
+	if (src) {
+		statements.push(
+			db
+				.prepare(
+					'UPDATE pages SET key = ?2, title = ?3, updated_at = ?4 WHERE id = ?1 AND rev = ?5'
+				)
+				.bind(src.id, toKey, to, Date.now(), src.rev)
+		);
+	}
+	if (refs.length > 0) {
+		// 名前を変えるページが読んだときのまま（＝上の UPDATE が効いた）ときだけ書き換える
+		const guard = `(?2 IS NULL OR EXISTS (SELECT 1 FROM pages s WHERE s.id = ?2 AND s.key = ?3 AND s.title = ?4))`;
+		for (const chunk of chunkBySize(refs, (ref) => ref.body.length, REWRITE_CHUNK_CHARS)) {
+			statements.push(
+				db
+					.prepare(
+						`UPDATE pages SET body = u.body, rev = u.rev
+						 FROM (SELECT json_extract(j.value, '$.id') AS id, json_extract(j.value, '$.base') AS base,
+						              json_extract(j.value, '$.body') AS body, json_extract(j.value, '$.rev') AS rev
+						       FROM json_each(?1) j) AS u
+						 WHERE pages.id = u.id AND pages.rev = u.base AND ${guard}`
+					)
+					.bind(JSON.stringify(chunk), src?.id ?? null, toKey, to)
+			);
+		}
+		// 書き換えが効いたページ（rev が新しくなったもの）のリンクだけ付け替える
+		const updated = `(SELECT p.id FROM pages p, json_each(?4) j
+		                  WHERE p.id = json_extract(j.value, '$[0]') AND p.rev = json_extract(j.value, '$[1]'))`;
+		const pairs = JSON.stringify(refs.map((ref) => [ref.id, ref.rev]));
+		statements.push(
+			db
+				.prepare(
+					`UPDATE OR IGNORE links SET to_key = ?2, to_title = ?3
+					 WHERE to_key = ?1 AND from_id IN ${updated}`
+				)
+				.bind(fromKey, toKey, to, pairs)
+		);
+		if (fromKey !== toKey) {
+			// 新旧の両方にリンクしていたページは上の UPDATE が無視されるので、古い方を消す
+			statements.push(
+				db
+					.prepare(
+						`DELETE FROM links WHERE to_key = ?1 AND from_id IN ${updated.replaceAll('?4', '?2')}`
+					)
+					.bind(fromKey, pairs)
+			);
+		}
+	}
+	if (statements.length === 0) return { ok: true, title: to, rewritten: 0 };
+
+	const [first] = await db.batch(statements);
+	if (src && first.meta.changes !== 1) return { ok: false, reason: 'conflict' };
+	return { ok: true, title: to, rewritten: refs.length };
+}
+
+function chunkBySize<T>(items: T[], size: (item: T) => number, max: number): T[][] {
+	const chunks: T[][] = [];
+	let current: T[] = [];
+	let total = 0;
+	for (const item of items) {
+		if (current.length > 0 && total + size(item) > max) {
+			chunks.push(current);
+			current = [];
+			total = 0;
+		}
+		current.push(item);
+		total += size(item);
+	}
+	if (current.length > 0) chunks.push(current);
+	return chunks;
 }
 
 export async function getSource(
