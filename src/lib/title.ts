@@ -30,7 +30,7 @@ export function pathToTitle(rest: string): string {
 // ---- 名前を付ける・変えるとき ----
 
 /** URL の先頭がこれだと画面用のルートとぶつかる */
-const RESERVED_FIRST_SEGMENTS = new Set(['calendar', 'og', 'api', '__edit', '_app', '_new']);
+const RESERVED_FIRST_SEGMENTS = new Set(['calendar', 'og', 'files', 'api', '__edit', '_app']);
 const RESERVED_TITLES = new Set(['search', '_speculation.json']);
 
 /** タイトルとして使えないときは理由を返す */

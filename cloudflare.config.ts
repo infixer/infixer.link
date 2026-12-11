@@ -24,8 +24,11 @@ export default defineConfig(({ mode }) => ({
 				name: 'infixer-link',
 				id: mode === 'development' ? LOCAL_D1_ID : PRODUCTION_D1_ID
 			}),
-			// 画像（今は OGP 画像だけ。og/<版>/<タイトルのキー>.png）
+			// 画像。OGP 画像は og/<版>/<タイトルのキー>.png、本文の画像は files/…（Cosense から移したものなど）
 			MEDIA: bindings.r2({ name: 'infixer-link-media' }),
+			// 本文の画像（/files/…）を配る R2 の公開ドメイン。Worker を通さず Cloudflare のキャッシュから返る。
+			// 手元では空にして、Worker の /files/ ルート（手元の R2）から配る
+			MEDIA_ORIGIN: bindings.text(mode === 'development' ? '' : 'https://files.infixer.link'),
 			// Cloudflare Access（アプリ「infixer.link edit」）。Worker 側でも JWT を検証する。
 			// 空にすると編集ホストは常に 403（fail closed）
 			ACCESS_TEAM_DOMAIN: bindings.text('hidden-wildflower-3b2f.cloudflareaccess.com'),

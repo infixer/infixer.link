@@ -263,6 +263,15 @@
 		border-radius: var(--radius);
 	}
 
+	/* Cosense のアイコン（[名前.icon]）は文字と同じ大きさ */
+	.prose :where(img[alt$='.icon']) {
+		display: inline;
+		block-size: 1.4em;
+		inline-size: auto;
+		vertical-align: text-bottom;
+		border-radius: 50%;
+	}
+
 	.prose :where(hr) {
 		border: none;
 		border-block-start: 1px solid var(--color-border);

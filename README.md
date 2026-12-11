@@ -7,16 +7,16 @@
 
 ## 構成
 
-|                            |                                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                       |
-| API                        | Hono（`/api/*`、編集ホストのみ）                                                         |
-| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                             |
-| 画像                       | R2（`infixer-link-media`。今は OGP 画像だけ）                                            |
-| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー     |
-| 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）              |
-| CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                     |
-| Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的） |
+|                            |                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                                                |
+| API                        | Hono（`/api/*`、編集ホストのみ）                                                                                  |
+| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                                                      |
+| 画像                       | R2（`infixer-link-media`）。本文の画像は `files/…`、OGP 画像は `og/…`。本文の画像は `files.infixer.link` から配る |
+| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー                              |
+| 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）                                       |
+| CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                                              |
+| Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的）                          |
 
 ```
 src/
@@ -58,6 +58,27 @@ infixer.net と同じデザイン（暗い背景の中央にタイトル、左�
 - 公開側の `og:image` は `/og/ページ名.png`。まだ画像がなければ共通画像 `static/og.png` に転送
 - フォントは Noto Sans JP（Google Fonts からタイトルの文字だけを `/api/og/font` 経由で取得）
 - デザインは `src/lib/og/template.ts`。変えたら `OG_VERSION`（`src/lib/og/constants.ts`）を上げると、開いたページから作り直される。共通画像は `pnpm og:default` で作り直す
+
+## 本文の画像
+
+- 本文には `![](/files/…)` と書く（ドメインを入れない）。表示のときに、本番では `https://files.infixer.link/files/…`（R2 の公開ドメイン。Cloudflare のキャッシュから返り、Worker を通らない）に、手元では Worker の `/files/…` ルート（手元の R2）に差し替える
+- `/files/` で始まるタイトルのページは作れない
+
+## Cosense からの移行
+
+`scripts/import-cosense.ts` で移した（2026-12-11）。作業用のフォルダに途中経過を置くので、どの段階もやり直せる。
+
+```sh
+node scripts/import-cosense.ts fetch   <dir> <project>   # ページの本文を取る
+node scripts/import-cosense.ts images  <dir> [--local]   # Cosense のファイルと Gyazo の画像を R2 の files/ に移す
+node scripts/import-cosense.ts pages   <dir> [--local]   # 変換して D1 に入れる（入れ直しても重ならない）
+node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換結果を見る
+```
+
+- 記法の変換は `src/lib/import/cosense.ts`（`[x]` → `[[x]]`、インデント → 箇条書き、`code:` → コードブロック、`[x.icon]` → 小さな画像 など）
+- 月のページ（日付ページへのリンクが並ぶだけのもの）はカレンダーで代わるので移していない
+- X のポストの画像（pbs.twimg.com）はコピーせず、リンクのまま
+- 手元のファイルとの同期の設計は [docs/local-sync.md](docs/local-sync.md)
 
 ## 記法
 

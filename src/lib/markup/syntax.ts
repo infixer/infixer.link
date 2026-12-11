@@ -89,6 +89,9 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	// 画像は遅延読み込み
 	const defaultImage = md.renderer.rules.image!;
 	md.renderer.rules.image = (tokens, idx, opts, env, self) => {
+		const src = String(tokens[idx].attrGet('src') ?? '');
+		const media = (env as RenderOptions | undefined)?.media;
+		if (src && media) tokens[idx].attrSet('src', media(src));
 		tokens[idx].attrSet('loading', 'lazy');
 		tokens[idx].attrSet('decoding', 'async');
 		return defaultImage(tokens, idx, opts, env, self);

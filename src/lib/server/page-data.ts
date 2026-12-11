@@ -3,6 +3,7 @@ import { renderHtml } from '../markup/index.ts';
 import { summarize } from '../markup/summary.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 import { toCard } from './cards.ts';
+import { mediaUrl } from './media.ts';
 import { formatDate, parseDateTitle, shiftDateTitle } from './date.ts';
 import { getPageView } from './db.ts';
 
@@ -46,7 +47,10 @@ export async function loadPage(
 	return {
 		title: page?.title ?? requested,
 		exists: page !== null,
-		html: page && html ? renderHtml(page.body, { exists: (k) => view.existing.has(k) }) : '',
+		html:
+			page && html
+				? renderHtml(page.body, { exists: (k) => view.existing.has(k), media: mediaUrl })
+				: '',
 		description: page ? summarize(page.body, 120).text : '',
 		body: page?.body ?? '',
 		rev: page?.rev ?? null,

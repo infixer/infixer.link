@@ -9,6 +9,9 @@ import { EDIT_PREFIX, isEditHost } from '#lib/host.ts';
 export const reroute: Reroute = ({ url }) => {
 	if (!isEditHost(url.hostname)) return;
 	const path = url.pathname;
-	if (path.startsWith('/api/') || path.startsWith(EDIT_PREFIX)) return;
+	// API と本文の画像は、どちらのホストでも同じものを返す
+	if (path.startsWith('/api/') || path.startsWith('/files/') || path.startsWith(EDIT_PREFIX)) {
+		return;
+	}
 	return path === '/' ? EDIT_PREFIX : EDIT_PREFIX + path;
 };

@@ -32,7 +32,9 @@ export type PageView = {
 };
 
 const DAILY_GLOB = '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]';
-const TWO_HOP_PER_GROUP = 30;
+/** 2-hop は 1 グループ 20 件・合わせて 400 行まで（Workers 無料プランの CPU 10ms に収めるため） */
+const TWO_HOP_PER_GROUP = 20;
+const TWO_HOP_ROWS = 400;
 /** カードの要約に使う本文の冒頭（画像を拾えるよう少し長めに取る） */
 const HEAD = (alias: string) => `substr(${alias}body, 1, 600) AS head`;
 
@@ -62,7 +64,7 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 				 JOIN pages p ON p.id = l2.from_id
 				 LEFT JOIN pages v ON v.key = l1.to_key
 				 WHERE l1.from_id = ${pageId} AND p.key != ?1
-				 ORDER BY p.updated_at DESC LIMIT 1000`
+				 ORDER BY p.updated_at DESC LIMIT ${TWO_HOP_ROWS}`
 			)
 			.bind(key)
 	];
@@ -184,23 +186,31 @@ export async function appendToPage(
 	return { rev };
 }
 
-/** links の張り替え。rev が一致するとき（＝この保存が反映されたとき）だけ効く */
+/**
+ * links の張り替え。rev が一致するとき（＝この保存が反映されたとき）だけ効く。
+ * 変わったリンクだけを消す・足す（自動保存のたびに全部を書き直すと、D1 の書き込み行数が増えるため）
+ */
 function replaceLinks(db: D1Database, key: string, rev: string, body: string) {
 	const links = extractLinks(body).filter((l) => l.key !== key);
+	const json = JSON.stringify(links);
+	const page = '(SELECT id FROM pages WHERE key = ?1 AND rev = ?2)';
 	return [
 		db
 			.prepare(
-				'DELETE FROM links WHERE from_id = (SELECT id FROM pages WHERE key = ?1 AND rev = ?2)'
+				`DELETE FROM links WHERE from_id = ${page}
+				 AND to_key NOT IN (SELECT json_extract(value, '$.key') FROM json_each(?3))`
 			)
-			.bind(key, rev),
+			.bind(key, rev, json),
 		db
 			.prepare(
 				`INSERT INTO links (from_id, to_key, to_title)
 				 SELECT p.id, json_extract(j.value, '$.key'), json_extract(j.value, '$.title')
 				 FROM pages p, json_each(?3) j
-				 WHERE p.key = ?1 AND p.rev = ?2`
+				 WHERE p.key = ?1 AND p.rev = ?2
+				 ON CONFLICT (from_id, to_key) DO UPDATE SET to_title = excluded.to_title
+				 WHERE links.to_title != excluded.to_title`
 			)
-			.bind(key, rev, JSON.stringify(links))
+			.bind(key, rev, json)
 	];
 }
 

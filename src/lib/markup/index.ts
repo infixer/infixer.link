@@ -13,6 +13,8 @@ export type LinkRef = { key: string; title: string };
 export type RenderOptions = {
 	/** リンク先ページが存在するか（キーで判定）。未指定ならすべて存在扱い */
 	exists?: (key: string) => boolean;
+	/** 画像の URL を差し替える（/files/… を R2 の公開ドメインに） */
+	media?: (src: string) => string;
 };
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });

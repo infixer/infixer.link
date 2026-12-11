@@ -501,6 +501,13 @@
 		margin-block-end: 0.875em;
 	}
 
+	.editor :global(.cm-live-image[alt$='.icon']) {
+		block-size: 1.4em;
+		margin: 0;
+		vertical-align: text-bottom;
+		border-radius: 50%;
+	}
+
 	.editor :global(.cm-live-image) {
 		display: inline-block;
 		vertical-align: text-top;

@@ -118,7 +118,7 @@ const mark = (cls: string, href?: string) =>
 const INLINE = new RegExp(
 	[
 		/(?<code>`[^`\n]+`)/,
-		/(?<image>!\[(?<alt>[^\]\n]*)\]\((?<src>https:\/\/[^\s)]+)\))/,
+		/(?<image>!\[(?<alt>[^\]\n]*)\]\((?<src>(?:https:\/\/|\/files\/)[^\s)]+)\))/,
 		/(?<mdlink>\[(?<text>[^[\]\n]+)\]\((?<href>https?:\/\/[^\s)]+)\))/,
 		/(?<wiki>\[\[(?<inner>[^[\]\n]+)\]\])/,
 		/(?<url>https?:\/\/[^\s<>"'`[\]()　-〿！-／：-＠]+)/,
