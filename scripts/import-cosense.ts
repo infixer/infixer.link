@@ -11,10 +11,11 @@
  * - 月のページ（2025年4月 など、日付ページへのリンクが並ぶだけのもの）はカレンダーで代わるので移さない
  * - すでにあるページと同じ名前なら、Cosense の本文の後ろに今の本文を残す（消さない）
  */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { promisify } from 'node:util';
 import { LOCAL_D1_ID, PRODUCTION_D1_ID } from '../cloudflare.config.ts';
 import { collectImageUrls, convertCosensePage, cosenseTitle } from '../src/lib/import/cosense.ts';
 import { extractLinks } from '../src/lib/markup/index.ts';
@@ -27,7 +28,8 @@ const BUCKET = 'infixer-link-media';
 const CF = join(import.meta.dirname, '../node_modules/.bin/cf');
 const USER_AGENT = 'garden-migrate/1.0';
 /** cf d1 query に 1 回で送る量（コマンドライン引数の上限に余裕を持たせる） */
-const CHUNK_CHARS = 300_000;
+/** 1 回に送る量（バイト）。cf にはコマンドの引数で渡すので、macOS の上限（1 MiB ほど）より小さく */
+const CHUNK_BYTES = 250_000;
 
 const [command, dir, ...rest] = process.argv.slice(2);
 const local = rest.includes('--local');
@@ -37,6 +39,8 @@ if (!command || !dir) {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** 並べて動かせるよう、画像の送信は非同期で（execFileSync だと 1 件ずつになる） */
+const execFileAsync = promisify(execFile);
 
 function readJson<T>(path: string, fallback: T): T {
 	return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : fallback;
@@ -129,9 +133,11 @@ async function resolveImages(pages: CosensePage[]): Promise<Record<string, strin
 			`https://api.gyazo.com/api/oembed?url=${encodeURIComponent(`https://gyazo.com/${id}`)}`,
 			{ headers: { 'user-agent': USER_AGENT } }
 		).catch(() => null);
-		const ext = res?.ok
-			? /\.([a-z0-9]+)$/i.exec(((await res.json()) as { url: string }).url)?.[1]
-			: null;
+		// 大きな画像は縮小版の URL（…/thumb/1000/<id>-png.jpg）が返るので、元の形式は -png の方を見る
+		const imageUrl = res?.ok ? ((await res.json()) as { url: string }).url : '';
+		const ext = (
+			/-([a-z0-9]+)\.[a-z0-9]+$/i.exec(imageUrl) ?? /\.([a-z0-9]+)$/i.exec(imageUrl)
+		)?.[1];
 		if (ext) keys[url] = `gyazo/${id}.${ext.toLowerCase()}`;
 		else console.error('Gyazo の画像が見つかりません', url, res?.status);
 	});
@@ -170,7 +176,7 @@ async function moveImages() {
 		}
 		const args = ['r2', 'objects', 'put', `files/${key}`, '--bucket-name', BUCKET, '--file', file];
 		try {
-			execFileSync(CF, local ? [...args, '--local'] : args, { stdio: 'pipe' });
+			await execFileAsync(CF, local ? [...args, '--local'] : args);
 			uploaded.add(key);
 			if (uploaded.size % 50 === 0) {
 				writeJson(uploadedPath, [...uploaded]);
@@ -366,10 +372,12 @@ function importPages() {
 	const flush = () => {
 		if (chunk.length === 0) return;
 		const json = JSON.stringify(chunk);
+		// リンクの文には本文はいらない
+		const linksJson = JSON.stringify(chunk.map(({ key, rev, links }) => ({ key, rev, links })));
 		runBatch([
 			{ sql: INSERT_PAGES, params: [json] },
-			{ sql: DELETE_LINKS, params: [json] },
-			{ sql: INSERT_LINKS, params: [json] }
+			{ sql: DELETE_LINKS, params: [linksJson] },
+			{ sql: INSERT_LINKS, params: [linksJson] }
 		]);
 		done += chunk.length;
 		console.log(`${done} / ${rows.length}`);
@@ -377,8 +385,8 @@ function importPages() {
 		size = 0;
 	};
 	for (const row of rows) {
-		const rowSize = JSON.stringify(row).length;
-		if (size + rowSize > CHUNK_CHARS) flush();
+		const rowSize = Buffer.byteLength(JSON.stringify(row));
+		if (size + rowSize > CHUNK_BYTES) flush();
 		chunk.push(row);
 		size += rowSize;
 	}
