@@ -77,13 +77,19 @@ pnpm dev
 ローカルの D1 は `cloudflare.config.ts` の `LOCAL_D1_ID` で決まる（cf の D1 コマンドは名前でなく ID を要求するため）。
 データを消したいときは `.cloudflare/state` を削除して `pnpm db:migrate`。
 
-## デプロイ（未実施）
+## デプロイ
 
-1. `pnpm exec cf auth login`
-2. `pnpm build && pnpm deploy`（D1 は初回に自動で作成される → 表示された ID を `cloudflare.config.ts` の `id` に書く）
-3. `pnpm exec cf d1 migrations apply <DATABASE_ID>`（`--local` なしで本番に適用）
-4. Zero Trust → Access で `edit.infixer.link` を Self-hosted アプリケーションとして登録し、自分だけを許可
-5. `cloudflare.config.ts` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` を設定（空のままだと編集側は常に 403）
-6. `domains: ['infixer.link', 'edit.infixer.link']` を有効にし、`workersDev` / `previewUrls` を false にして再デプロイ
+```sh
+pnpm exec cf auth login   # 初回のみ
+pnpm build && pnpm deploy
+pnpm db:migrate:remote    # migrations/ を追加したとき
+```
 
-`pnpm exec cf deploy --dry-run` でアップロードせずに中身（バインディングなど）を確認できる。
+- Worker: `infixer-link`（独自ドメイン `infixer.link` / `edit.infixer.link`。workers.dev は無効）
+- D1: `infixer-link`（ID は `cloudflare.config.ts` の `PRODUCTION_D1_ID`）
+- `pnpm exec cf deploy --dry-run` でアップロードせずに中身（バインディングなど）を確認できる
+
+### 残り: 編集ホストの Cloudflare Access
+
+1. Zero Trust → Access で `edit.infixer.link` を Self-hosted アプリケーションとして登録し、自分だけを許可
+2. `cloudflare.config.ts` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` を設定して再デプロイ（空のままだと編集ホストは常に 403）

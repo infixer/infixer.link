@@ -6,6 +6,9 @@ import { bindings, defineConfig } from 'cf/config';
  */
 export const LOCAL_D1_ID = '00000000-0000-4000-8000-000000000001';
 
+/** 本番の D1（infixer-link）の ID */
+export const PRODUCTION_D1_ID = 'ebf38199-5f4f-4235-91f1-4b7ef8aab5d5';
+
 /**
  * Cloudflare の設定（cf CLI / @sveltejs/adapter-cloudflare が読む）。
  * Worker の entrypoint と静的アセットはアダプターが自動で設定する。
@@ -17,16 +20,17 @@ export default defineConfig(({ mode }) => ({
 		name: 'infixer-link',
 		compatibilityDate: '2026-12-11',
 		env: {
-			// 本番は name だけ → 初回 deploy で自動作成される。作成後は本物の id に置き換える
 			DB: bindings.d1({
 				name: 'infixer-link',
-				id: mode === 'development' ? LOCAL_D1_ID : undefined
+				id: mode === 'development' ? LOCAL_D1_ID : PRODUCTION_D1_ID
 			}),
 			// Cloudflare Access（Zero Trust ダッシュボードで確認）。空のままだと編集ホストは常に 403
 			ACCESS_TEAM_DOMAIN: bindings.text(''), // 例: infixer.cloudflareaccess.com
 			ACCESS_AUD: bindings.text('') // Access アプリケーションの Application Audience (AUD) Tag
-		}
-		// 独自ドメインを割り当てるときに有効化し、workersDev / previewUrls を false にする
-		// domains: ['infixer.link', 'edit.infixer.link'],
+		},
+		domains: ['infixer.link', 'edit.infixer.link'],
+		// 独自ドメインだけで公開する（*.workers.dev やプレビュー URL からは見せない）
+		workersDev: false,
+		previewUrls: false
 	}
 }));
