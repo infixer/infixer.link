@@ -44,10 +44,14 @@
 		--color-on-accent: light-dark(#ffffff, #10131a);
 		--color-mark: light-dark(#fff0a8, #5c4d00);
 
-		/* 編集：カーソルはどちらのテーマでも目立つ色、カーソル行はうっすら */
+		/*
+		 * 編集：カーソルはどちらのテーマでも目立つ色、カーソル行はうっすら。
+		 * 選択範囲は文字の下に描かれるので、行や文字に敷く色は半透明にして選択範囲を隠さない
+		 */
 		--color-caret: light-dark(#e5484d, #ff6b70);
-		--color-selection: light-dark(#cfe0ff, #2c4677);
-		--color-active-line: light-dark(#f7f7f4, #1b1b20);
+		--color-selection: light-dark(#b4d0ff, #3b5f9e);
+		--color-active-line: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%));
+		--color-code-bg: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 5%));
 
 		/* カレンダー：日曜は赤、土曜は青 */
 		--color-sunday: light-dark(#c4314b, #ff8fa6);

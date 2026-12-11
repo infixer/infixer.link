@@ -13,6 +13,7 @@
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 	import { existingField, linkKeys, livePreview, setExisting } from '../editor/live.ts';
 	import { renameLinks } from '../markup/rename.ts';
+	import { linkWrap } from '../editor/link-wrap.ts';
 
 	type Props = {
 		title: string;
@@ -285,6 +286,7 @@
 					drawSelection({ cursorBlinkRate: 1000 }),
 					highlightActiveLine(),
 					livePreview({ navigate }),
+					linkWrap(),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
 						{
@@ -300,7 +302,7 @@
 					]),
 					EditorView.lineWrapping,
 					EditorView.contentAttributes.of({ 'aria-label': `${title} の本文` }),
-					placeholder('書きはじめる…  [[ でリンク、# で見出し'),
+					placeholder('書きはじめる…  [[ でリンク（選んで [ でも）、# で見出し'),
 					EditorView.updateListener.of((u) => {
 						if (u.docChanged) schedule();
 					})
@@ -437,7 +439,7 @@
 	.editor :global(.cm-live-codeblock) {
 		font-family: var(--font-mono);
 		font-size: 0.9em;
-		background: var(--color-surface);
+		background: var(--color-code-bg);
 		border-radius: 0;
 	}
 
@@ -449,7 +451,7 @@
 		font-family: var(--font-mono);
 		font-size: 0.9em;
 		padding: 0.1em 0.2em;
-		background: var(--color-surface);
+		background: var(--color-code-bg);
 		border-radius: 4px;
 	}
 
