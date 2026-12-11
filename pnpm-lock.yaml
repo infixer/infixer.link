@@ -57,6 +57,9 @@ importers:
       satori:
         specifier: ^0.64.3
         version: 0.64.3
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@26.6.11)
       svelte:
         specifier: ^5.57.3
         version: 5.60.2

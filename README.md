@@ -62,6 +62,7 @@ infixer.net と同じデザイン（暗い背景の中央にタイトル、左�
 ## 本文の画像
 
 - 本文には `![](/files/…)` と書く（ドメインを入れない）。表示のときに、本番では `https://files.infixer.link/files/…`（R2 の公開ドメイン。Cloudflare のキャッシュから返り、Worker を通らない）に、手元では Worker の `/files/…` ルート（手元の R2）に差し替える
+- R2 に置くときは種類（`content-type`）を付ける。付けないと公開ドメインから `application/octet-stream` で返り、URL を直接開くとダウンロードになる
 - `/files/` で始まるタイトルのページは作れない
 
 ## Cosense からの移行
@@ -70,13 +71,15 @@ infixer.net と同じデザイン（暗い背景の中央にタイトル、左�
 
 ```sh
 node scripts/import-cosense.ts fetch   <dir> <project>   # ページの本文を取る
-node scripts/import-cosense.ts images  <dir> [--local]   # Cosense のファイルと Gyazo の画像を R2 の files/ に移す
+node scripts/import-cosense.ts images  <dir> [--local]   # Cosense のファイルと Gyazo の画像を WebP にして R2 の files/ に移す
 node scripts/import-cosense.ts pages   <dir> [--local]   # 変換して D1 に入れる（入れ直しても重ならない）
+node scripts/import-cosense.ts relink  <dir> [--local]   # 入れたあとの本文の画像の URL を WebP の方に書き換える
 node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換結果を見る
 ```
 
 - 記法の変換は `src/lib/import/cosense.ts`（`[x]` → `[[x]]`、インデント → 箇条書き、`code:` → コードブロック、`[x.icon]` → 小さな画像 など）
 - 月のページ（日付ページへのリンクが並ぶだけのもの）はカレンダーで代わるので移していない
+- 画像は長い辺 1600px・画質 80 の WebP にした（Gyazo の元画像は平均 2 MB あったため）。元の画像は作業用のフォルダに残る
 - X のポストの画像（pbs.twimg.com）はコピーせず、リンクのまま
 - 手元のファイルとの同期の設計は [docs/local-sync.md](docs/local-sync.md)
 

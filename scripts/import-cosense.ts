@@ -2,12 +2,14 @@
  * Cosense（Scrapbox）からの移行。作業用のフォルダ <dir> に途中経過を置くので、どの段階も途中から再開できる。
  *
  *   node scripts/import-cosense.ts fetch   <dir> <project>   ページの本文を <dir>/pages に保存
- *   node scripts/import-cosense.ts images  <dir> [--local]   画像（Cosense のファイルと Gyazo）を R2 に移す
+ *   node scripts/import-cosense.ts images  <dir> [--local]   画像（Cosense のファイルと Gyazo）を WebP にして R2 に移す
  *   node scripts/import-cosense.ts pages   <dir> [--local]   変換して D1 に入れる
+ *   node scripts/import-cosense.ts relink  <dir> [--local]   入れたあとの本文の画像の URL を、今の置き場所（WebP）に書き換える
  *   node scripts/import-cosense.ts preview <dir> <title>     1 ページの変換結果を表示
  *
  * --local は手元の開発環境（.cloudflare/state）、付けなければ本番。
- * - 画像は R2 の files/cosense/… と files/gyazo/… に置き、本文では /files/… を指す
+ * - 画像は元のものを <dir>/images に取り、長い辺 1600px までの WebP にして
+ *   R2 の files/cosense/<id>.webp と files/gyazo/<id>.webp に置く。本文では /files/… を指す
  * - 月のページ（2025年4月 など、日付ページへのリンクが並ぶだけのもの）はカレンダーで代わるので移さない
  * - すでにあるページと同じ名前なら、Cosense の本文の後ろに今の本文を残す（消さない）
  */
@@ -16,6 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
+import sharp from 'sharp';
 import { LOCAL_D1_ID, PRODUCTION_D1_ID } from '../cloudflare.config.ts';
 import { collectImageUrls, convertCosensePage, cosenseTitle } from '../src/lib/import/cosense.ts';
 import { extractLinks } from '../src/lib/markup/index.ts';
@@ -27,6 +30,9 @@ type Statement = { sql: string; params: string[] };
 const BUCKET = 'infixer-link-media';
 const CF = join(import.meta.dirname, '../node_modules/.bin/cf');
 const USER_AGENT = 'garden-migrate/1.0';
+/** 画像の長い辺の上限（本文の幅の 2 倍ほど）と WebP の画質 */
+const MAX_SIDE = 1600;
+const WEBP_QUALITY = 80;
 /** cf d1 query に 1 回で送る量（コマンドライン引数の上限に余裕を持たせる） */
 /** 1 回に送る量（バイト）。cf にはコマンドの引数で渡すので、macOS の上限（1 MiB ほど）より小さく */
 const CHUNK_BYTES = 250_000;
@@ -150,17 +156,51 @@ function sourceUrl(key: string): string {
 	return kind === 'gyazo' ? `https://i.gyazo.com/${name}` : `https://scrapbox.io/files/${name}`;
 }
 
+/** API の回数制限（429）にかかったら、少し待ってやり直す */
+async function withRetry<T>(task: () => Promise<T>): Promise<T> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await task();
+		} catch (error) {
+			const limited = String((error as { stderr?: Buffer }).stderr).includes('"status":429');
+			if (!limited || attempt >= 6) throw error;
+			await sleep(30_000 * attempt);
+		}
+	}
+}
+
+/** 元の画像のキー（gyazo/<id>.png など）→ R2 に置くキー（gyazo/<id>.webp） */
+function servedKey(key: string): string {
+	return key.replace(/\.[a-z0-9]+$/i, '.webp');
+}
+
+/** 長い辺 1600px までに縮めた WebP にする（動く WebP は動いたまま。EXIF などは残さない） */
+async function toWebp(source: string, target: string) {
+	const animated = source.endsWith('.webp') || source.endsWith('.gif');
+	let image = sharp(source, {
+		animated,
+		density: source.endsWith('.svg') ? 192 : undefined,
+		limitInputPixels: false
+	});
+	if (!animated) image = image.rotate(); // EXIF の向きに合わせる
+	mkdirSync(dirname(target), { recursive: true });
+	await image
+		.resize({ width: MAX_SIDE, height: MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+		.webp({ quality: WEBP_QUALITY, effort: 5 })
+		.toFile(target);
+}
+
 async function moveImages() {
 	const { pages } = loadPages();
 	const keys = await resolveImages(pages);
-	const uploadedPath = join(dir, `uploaded-${local ? 'local' : 'remote'}.json`);
+	const uploadedPath = join(dir, `served-${local ? 'local' : 'remote'}.json`);
 	const uploaded = new Set(readJson<string[]>(uploadedPath, []));
-	const todo = [...new Set(Object.values(keys))].filter((key) => !uploaded.has(key));
+	const todo = [...new Set(Object.values(keys))].filter((key) => !uploaded.has(servedKey(key)));
 	console.log(`画像 ${Object.keys(keys).length} 件（残り ${todo.length} 件）`);
 
 	let failed = 0;
-	// 1 件あたり cf の起動と API で 2 秒ほどかかるので、8 件ずつ並べる
-	await pool(todo, 8, async (key) => {
+	// 1 件あたり cf の起動と API で 2 秒ほどかかるので並べる。多すぎると API の回数制限（429）にかかる
+	await pool(todo, local ? 8 : 4, async (key) => {
 		const file = join(dir, 'images', key);
 		if (!existsSync(file)) {
 			const res = await fetch(sourceUrl(key), { headers: { 'user-agent': USER_AGENT } }).catch(
@@ -174,10 +214,21 @@ async function moveImages() {
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, new Uint8Array(await res.arrayBuffer()));
 		}
-		const args = ['r2', 'objects', 'put', `files/${key}`, '--bucket-name', BUCKET, '--file', file];
+		const served = servedKey(key);
+		const webp = join(dir, 'webp', served);
 		try {
-			await execFileAsync(CF, local ? [...args, '--local'] : args);
-			uploaded.add(key);
+			if (!existsSync(webp)) await toWebp(file, webp);
+		} catch (error) {
+			failed++;
+			console.error('WebP にできませんでした', key, String(error));
+			return;
+		}
+		// 種類を付けないと R2 の公開ドメインから application/octet-stream で返る
+		const args = ['r2', 'objects', 'put', `files/${served}`, '--bucket-name', BUCKET];
+		args.push('--file', webp, '--content-type', 'image/webp');
+		try {
+			await withRetry(() => execFileAsync(CF, local ? [...args, '--local'] : args));
+			uploaded.add(served);
 			if (uploaded.size % 50 === 0) {
 				writeJson(uploadedPath, [...uploaded]);
 				console.log(`${uploaded.size} 件`);
@@ -226,7 +277,7 @@ type Row = {
 function convertPages(): { rows: Row[]; skipped: string[] } {
 	const { project, pages } = loadPages();
 	const keys = readJson<Record<string, string>>(join(dir, 'images.json'), {});
-	const image = (url: string) => (keys[url] ? `/files/${keys[url]}` : null);
+	const image = (url: string) => (keys[url] ? `/files/${servedKey(keys[url])}` : null);
 	const icon = iconResolver(pages, image);
 	const rows = new Map<string, Row>();
 	const skipped: string[] = [];
@@ -394,6 +445,61 @@ function importPages() {
 	writeJson(importedPath, Object.fromEntries(rows.map((r) => [r.key, r.body])));
 }
 
+// ---- relink ----
+
+const UPDATE_BODIES = `UPDATE pages SET body = json_extract(j.value, '$.body'), rev = json_extract(j.value, '$.rev')
+	FROM json_each(?1) j
+	WHERE pages.key = json_extract(j.value, '$.key') AND pages.rev = json_extract(j.value, '$.baseRev')`;
+
+/**
+ * もう入れた本文の /files/<元のキー> を /files/<WebP のキー> に書き換える。
+ * 入れたあとに書き足した分もそのまま残る（URL の部分だけを置き換える）。rev を変えるので、開いたままの編集画面は保存のときに食い違いになる
+ */
+function relink() {
+	const keys = readJson<Record<string, string>>(join(dir, 'images.json'), {});
+	const originals = new Set(Object.values(keys));
+	const swap = (body: string) =>
+		body.replaceAll(/\/files\/((?:gyazo|cosense)\/[\w.-]+)/g, (whole, key: string) =>
+			originals.has(key) ? `/files/${servedKey(key)}` : whole
+		);
+
+	const pages = query<{ key: string; rev: string; body: string }>(
+		`SELECT key, rev, body FROM pages WHERE body LIKE '%/files/%'`
+	);
+	const changes = pages
+		.map((p) => ({ key: p.key, baseRev: p.rev, rev: crypto.randomUUID(), body: swap(p.body) }))
+		.filter((c, i) => c.body !== pages[i].body);
+	console.log(`/files/ を含む ${pages.length} ページのうち、書き換える ${changes.length} ページ`);
+
+	let chunk: typeof changes = [];
+	let size = 0;
+	const flush = () => {
+		if (chunk.length === 0) return;
+		runBatch([{ sql: UPDATE_BODIES, params: [JSON.stringify(chunk)] }]);
+		chunk = [];
+		size = 0;
+	};
+	for (const change of changes) {
+		const changeSize = Buffer.byteLength(JSON.stringify(change));
+		if (size + changeSize > CHUNK_BYTES) flush();
+		chunk.push(change);
+		size += changeSize;
+	}
+	flush();
+
+	// 入れ直すときに「すでにあった本文」と取り違えないよう、入れた記録も同じように書き換える
+	const importedPath = join(dir, `imported-${local ? 'local' : 'remote'}.json`);
+	const imported = readJson<Record<string, string>>(importedPath, {});
+	writeJson(
+		importedPath,
+		Object.fromEntries(Object.entries(imported).map(([key, body]) => [key, swap(body)]))
+	);
+	const left = query<{ key: string; body: string }>(
+		`SELECT key, body FROM pages WHERE body LIKE '%/files/%'`
+	).filter((p) => swap(p.body) !== p.body);
+	console.log(`完了（書き換えが残っているページ ${left.length} 件）`);
+}
+
 // ---- main ----
 
 if (command === 'fetch') {
@@ -404,6 +510,8 @@ if (command === 'fetch') {
 	await moveImages();
 } else if (command === 'pages') {
 	importPages();
+} else if (command === 'relink') {
+	relink();
 } else if (command === 'preview') {
 	const { project, pages } = loadPages();
 	const keys = readJson<Record<string, string>>(join(dir, 'images.json'), {});
@@ -411,7 +519,7 @@ if (command === 'fetch') {
 	if (!page) throw new Error(`見つかりません: ${rest[0]}`);
 	console.log(page.lines.join('\n'));
 	console.log('\n---- ↓ 変換後 ----\n');
-	const image = (url: string) => (keys[url] ? `/files/${keys[url]}` : null);
+	const image = (url: string) => (keys[url] ? `/files/${servedKey(keys[url])}` : null);
 	console.log(convertCosensePage(page.lines, { project, image, icon: iconResolver(pages, image) }));
 } else {
 	console.error(`unknown command: ${command}`);
