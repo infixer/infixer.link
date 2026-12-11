@@ -89,7 +89,9 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 - D1: `infixer-link`（ID は `cloudflare.config.ts` の `PRODUCTION_D1_ID`）
 - `pnpm exec cf deploy --dry-run` でアップロードせずに中身（バインディングなど）を確認できる
 
-### 残り: 編集ホストの Cloudflare Access
+### 編集ホストの保護（Cloudflare Access）
 
-1. Zero Trust → Access で `edit.infixer.link` を Self-hosted アプリケーションとして登録し、自分だけを許可
-2. `cloudflare.config.ts` の `ACCESS_TEAM_DOMAIN` と `ACCESS_AUD` を設定して再デプロイ（空のままだと編集ホストは常に 403）
+- Access アプリ「infixer.link edit」（`edit.infixer.link` 全体）。ポリシーは再利用ポリシー `owner-only`（本人のメールのみ許可）
+- セッション 2 週間、Cookie は HttpOnly / SameSite=Lax
+- Worker 側でも `Cf-Access-Jwt-Assertion` を検証する（`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD`）
+- RSS リーダーや iOS ショートカットなどブラウザ以外から API を呼ぶときは、Access の Service Token を発行してポリシーに追加する

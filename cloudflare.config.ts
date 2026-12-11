@@ -24,9 +24,10 @@ export default defineConfig(({ mode }) => ({
 				name: 'infixer-link',
 				id: mode === 'development' ? LOCAL_D1_ID : PRODUCTION_D1_ID
 			}),
-			// Cloudflare Access（Zero Trust ダッシュボードで確認）。空のままだと編集ホストは常に 403
-			ACCESS_TEAM_DOMAIN: bindings.text(''), // 例: infixer.cloudflareaccess.com
-			ACCESS_AUD: bindings.text('') // Access アプリケーションの Application Audience (AUD) Tag
+			// Cloudflare Access（アプリ「infixer.link edit」）。Worker 側でも JWT を検証する。
+			// 空にすると編集ホストは常に 403（fail closed）
+			ACCESS_TEAM_DOMAIN: bindings.text('hidden-wildflower-3b2f.cloudflareaccess.com'),
+			ACCESS_AUD: bindings.text('6a1ecbc9224a013470f2005d16b934b0d613fec7ba048df82cafb4980d827fc2')
 		},
 		domains: ['infixer.link', 'edit.infixer.link'],
 		// 独自ドメインだけで公開する（*.workers.dev やプレビュー URL からは見せない）
