@@ -1,11 +1,13 @@
 /**
- * Tab / Shift+Tab で箇条書きを作る・深くする・浅くする（Cosense の字下げと同じ感覚）。
+ * 箇条書きのキー操作（Cosense の字下げと同じ感覚）。
  *
  * - Tab：ふつうの行は箇条書き（`- `）にする。箇条書きの行は 1 段（空白 2 つ）深くする
  * - Shift+Tab：箇条書きの行は 1 段浅くする。いちばん浅い行は `- ` を外してふつうの行に戻す
  * - 深さを変えると、その下にぶら下がっている行もいっしょに動く（Markdown の入れ子が崩れないように）
  * - すぐ上の項目より 2 段以上は深くしない（深すぎると Markdown ではコードブロックになってしまう）
- * - コードブロックの中では、ふつうの字下げ（空白 2 つ）
+ * - Enter：箇条書きの行なら、次の行も同じ深さの箇条書きにする（番号は 1 つ進め、`[ ]` も続ける）。
+ *   中身のない項目で押すと 1 段浅くなり、いちばん浅ければ記号が外れる（箇条書きを抜ける）
+ * - コードブロックの中では、ふつうの字下げ・改行
  *
  * Tab をエディタが受け取るので、キーボードでエディタから出るときは Esc を押してから Tab（CodeMirror の機能）。
  */
@@ -17,6 +19,8 @@ import { codeLines } from './live.ts';
 const UNIT = '  ';
 /** 箇条書きの行（`- ` `* ` `+ ` `1. ` `1) `。中身がまだない `-` だけの行も） */
 const ITEM = /^([ \t]*)([-*+]|\d+[.)])(?:[ \t]+|$)/;
+/** 項目の頭のチェックボックス（`[ ] ` `[x] `） */
+const TASK = /^\[[ xX]\][ \t]+/;
 
 /** 1 行の書き換え（行頭からの位置） */
 export type LineEdit = { line: number; from: number; to: number; insert: string };
@@ -113,6 +117,49 @@ export function planListIndent(
 	return edits;
 }
 
+export type EnterPlan =
+	/** 改行して次の項目の記号を入れる（行頭からの位置。カーソルは入れた文字の後ろ） */
+	| { kind: 'continue'; from: number; to: number; insert: string }
+	/** 中身のない項目：浅くする・記号を外す */
+	| { kind: 'edits'; edits: LineEdit[] };
+
+/**
+ * n 行目の col 文字目で Enter を押したときにどうするか。null ならふつうの改行。
+ * 箇条書きの行で、カーソルが記号より後ろにあるときだけ働く
+ */
+export function planListEnter(
+	lines: string[],
+	n: number,
+	col: number,
+	code: (line: number) => boolean
+): EnterPlan | null {
+	if (code(n)) return null;
+	const text = lines[n];
+	const item = ITEM.exec(text);
+	if (!item) return null;
+	const task = TASK.exec(text.slice(item[0].length));
+	const markerEnd = item[0].length + (task?.[0].length ?? 0);
+	if (col < markerEnd) return null;
+
+	if (text.slice(markerEnd).trim() === '') {
+		// いちばん浅い項目は、記号（とチェックボックス）を外してふつうの行に
+		if (item[1].length === 0) {
+			return { kind: 'edits', edits: [{ line: n, from: 0, to: text.length, insert: '' }] };
+		}
+		return { kind: 'edits', edits: planListIndent(lines, [n], -1, code) ?? [] };
+	}
+
+	const marker = /^\d/.test(item[2])
+		? `${Number.parseInt(item[2], 10) + 1}${item[2].at(-1)}`
+		: item[2];
+	const gap = item[0].slice(item[1].length + item[2].length) || ' ';
+	// カーソルの前後の空白は落とす（記号の後ろの空白は残す）
+	let from = col;
+	while (from > markerEnd && /[ \t]/.test(text[from - 1])) from--;
+	const to = col + /^[ \t]*/.exec(text.slice(col))![0].length;
+	return { kind: 'continue', from, to, insert: `\n${item[1]}${marker}${gap}${task ? '[ ] ' : ''}` };
+}
+
 /** 選択範囲にかかる行の番号（0 始まり、重複なし、小さい順） */
 function selectedLines(state: EditorState): number[] {
 	const set = new Set<number>();
@@ -157,8 +204,53 @@ function run(view: EditorView, dir: 1 | -1): boolean {
 	return true;
 }
 
+function enter(view: EditorView): boolean {
+	const { state } = view;
+	const range = state.selection.main;
+	// 日本語入力の確定・複数カーソル・範囲選択はふつうの改行にまかせる
+	if (view.composing || state.selection.ranges.length !== 1 || !range.empty) return false;
+	const line = state.doc.lineAt(range.head);
+	if (!ITEM.test(line.text)) return false;
+	const kinds = codeLines(state.doc);
+	const plan = planListEnter(
+		state.doc.toJSON(),
+		line.number - 1,
+		range.head - line.from,
+		(n) => kinds[n + 1] > 0
+	);
+	if (!plan) return false;
+
+	if (plan.kind === 'continue') {
+		const from = line.from + plan.from;
+		view.dispatch({
+			changes: { from, to: line.from + plan.to, insert: plan.insert },
+			selection: { anchor: from + plan.insert.length },
+			userEvent: 'input',
+			scrollIntoView: true
+		});
+		return true;
+	}
+	if (plan.edits.length === 0) return false;
+	const changes = state.changes(
+		plan.edits.map((e) => {
+			const target = state.doc.line(e.line + 1);
+			return { from: target.from + e.from, to: target.from + e.to, insert: e.insert };
+		})
+	);
+	view.dispatch({
+		changes,
+		selection: { anchor: changes.mapPos(range.head, 1) },
+		userEvent: 'delete.dedent',
+		scrollIntoView: true
+	});
+	return true;
+}
+
 export function listIndent(): Extension {
 	return Prec.high(
-		keymap.of([{ key: 'Tab', run: (view) => run(view, 1), shift: (view) => run(view, -1) }])
+		keymap.of([
+			{ key: 'Tab', run: (view) => run(view, 1), shift: (view) => run(view, -1) },
+			{ key: 'Enter', run: enter }
+		])
 	);
 }
