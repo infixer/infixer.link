@@ -10,6 +10,8 @@
  * 中身は X の埋め込みウィジェットが使う syndication の JSON から取る（認証なしで読める）。
  */
 
+import { CARD_USER_AGENT } from './config.ts';
+
 export type XPost = {
 	url: string;
 	handle: string;
@@ -85,7 +87,7 @@ export async function fetchXPost(
 	if (!status) return null;
 	try {
 		const res = await fetcher(syndicationUrl(status.id), {
-			headers: { accept: 'application/json' },
+			headers: { 'user-agent': CARD_USER_AGENT, accept: 'application/json' },
 			signal: AbortSignal.timeout(6000)
 		});
 		if (!res.ok) return null;

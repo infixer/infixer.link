@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStatusUrl, toXPost, xPostMarkdown } from './x-post.ts';
+import { fetchXPost, parseStatusUrl, toXPost, xPostMarkdown } from './x-post.ts';
 
 describe('X のポスト', () => {
 	it('ポストの URL を見分ける', () => {
@@ -29,6 +29,17 @@ describe('X のポスト', () => {
 	it('t.co を元の URL に戻し、画像の t.co は消す', () => {
 		expect(post.text).toBe('できた #タグ *強調* & https://example.com/a_b\n2 行目');
 		expect(post.images).toEqual(['https://pbs.twimg.com/media/X.jpg']);
+	});
+
+	it('syndication には User-Agent を付けて取りに行く（無いと 400 になる）', async () => {
+		const seen: Headers[] = [];
+		const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+			seen.push(new Headers(init?.headers));
+			return Response.json({ id_str: '1', text: 'hi', user: { screen_name: 'a', name: 'A' } });
+		}) as typeof fetch;
+		const got = await fetchXPost('https://x.com/a/status/1', fetcher);
+		expect(got?.text).toBe('hi');
+		expect(seen[0].get('user-agent')).toMatch(/infixer\.link/);
 	});
 
 	it('引用ブロックにする（記法は打ち消し、URL はそのまま。リストの中なら字下げ）', () => {

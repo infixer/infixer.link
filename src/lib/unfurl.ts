@@ -7,6 +7,7 @@
  * - YouTube・Spotify は公式の oEmbed から作る（HTML を続けて取りに行くと YouTube は機械からのアクセスとして止める）
  * - PDF はファイル名のカードにする
  */
+import { CARD_USER_AGENT } from './config.ts';
 import { fetchXPost, parseStatusUrl } from './x-post.ts';
 
 export type LinkCard = {
@@ -17,8 +18,6 @@ export type LinkCard = {
 	image: string;
 	site: string;
 };
-
-export const CARD_USER_AGENT = 'Mozilla/5.0 (compatible; infixer.link/1.0; +https://infixer.link)';
 
 const MAX_HEAD_BYTES = 256 * 1024;
 const TIMEOUT_MS = 6000;
