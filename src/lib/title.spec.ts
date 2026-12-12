@@ -32,6 +32,8 @@ describe('titleProblem', () => {
 		expect(titleProblem('a|b')).not.toBeNull();
 		expect(titleProblem('a//b')).not.toBeNull();
 		expect(titleProblem('Calendar/2026')).not.toBeNull();
+		expect(titleProblem('Private/講義メモ')).not.toBeNull();
+		expect(titleProblem('privateな話')).toBeNull();
 		expect(titleProblem('search')).not.toBeNull();
 	});
 	it('仮の名前を見分ける', () => {

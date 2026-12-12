@@ -10,10 +10,12 @@ let jwksTeam: string | undefined;
  */
 export async function verifyAccess(
 	request: Request,
-	config: { teamDomain?: string; aud?: string }
+	config: { teamDomain?: string; aud?: string | (string | undefined)[] }
 ): Promise<boolean> {
-	const { teamDomain, aud } = config;
-	if (!teamDomain || !aud) return false;
+	const { teamDomain } = config;
+	// 複数の Access アプリ（パスごと）のどれかが出した JWT なら通す。空の値は数えない
+	const aud = [config.aud].flat().filter((a): a is string => Boolean(a));
+	if (!teamDomain || aud.length === 0) return false;
 
 	const token = request.headers.get('cf-access-jwt-assertion');
 	if (!token) return false;

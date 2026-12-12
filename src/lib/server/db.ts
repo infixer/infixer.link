@@ -366,6 +366,23 @@ function chunkBySize<T>(items: T[], size: (item: T) => number, max: number): T[]
 	return chunks;
 }
 
+export type SyncRow = Pick<PageRow, 'id' | 'title' | 'body' | 'rev' | 'updated_at'>;
+
+/** 手元の vault へ書き出す用。全ページを id の順に limit 件ずつ */
+export async function listPagesAfter(
+	db: D1Database,
+	after: number,
+	limit: number
+): Promise<SyncRow[]> {
+	const { results } = await db
+		.prepare(
+			'SELECT id, title, body, rev, updated_at FROM pages WHERE id > ?1 ORDER BY id LIMIT ?2'
+		)
+		.bind(after, limit)
+		.all<SyncRow>();
+	return results;
+}
+
 export async function getSource(
 	db: D1Database,
 	key: string

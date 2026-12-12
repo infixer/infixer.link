@@ -19,12 +19,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 		// 公開ホストからは API も編集ルートも見えない
 		if (pathname.startsWith('/api/') || pathname.startsWith(EDIT_PREFIX)) return notFound();
 	} else {
+		// /api/sync/ だけは、手元の同期コマンド用の Access アプリ（読み取りの鍵だけを通す）の JWT も受け付ける
+		const aud = pathname.startsWith('/api/sync/')
+			? [env.ACCESS_AUD, env.ACCESS_SYNC_AUD]
+			: env.ACCESS_AUD;
 		const allowed =
 			isLocalEdit(hostname) ||
-			(await verifyAccess(event.request, {
-				teamDomain: env.ACCESS_TEAM_DOMAIN,
-				aud: env.ACCESS_AUD
-			}));
+			(await verifyAccess(event.request, { teamDomain: env.ACCESS_TEAM_DOMAIN, aud }));
 		if (!allowed) return new Response('Forbidden', { status: 403 });
 	}
 

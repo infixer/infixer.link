@@ -29,8 +29,19 @@ export function pathToTitle(rest: string): string {
 
 // ---- 名前を付ける・変えるとき ----
 
-/** URL の先頭がこれだと画面用のルートとぶつかる */
-const RESERVED_FIRST_SEGMENTS = new Set(['calendar', 'og', 'files', 'api', '__edit', '_app']);
+/**
+ * URL の先頭がこれだと画面用のルートとぶつかる。
+ * private は手元の vault で公開しないメモを置くフォルダ（docs/local-sync.md）なので、公開側のページには使わせない
+ */
+const RESERVED_FIRST_SEGMENTS = new Set([
+	'calendar',
+	'og',
+	'files',
+	'api',
+	'__edit',
+	'_app',
+	'private'
+]);
 const RESERVED_TITLES = new Set(['search', '_speculation.json']);
 
 /** タイトルとして使えないときは理由を返す */

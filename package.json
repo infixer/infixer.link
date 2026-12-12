@@ -20,7 +20,8 @@
 		"db:migrate": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
 		"deploy": "cf deploy",
 		"db:migrate:remote": "cf d1 migrations apply ebf38199-5f4f-4235-91f1-4b7ef8aab5d5",
-		"og:default": "node scripts/og-image.ts"
+		"og:default": "node scripts/og-image.ts",
+		"sync": "node scripts/sync.ts"
 	},
 	"dependencies": {
 		"hono": "^5.0.1",

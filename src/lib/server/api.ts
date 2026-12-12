@@ -7,7 +7,14 @@ import { loadGoogleFont } from '../og/font.ts';
 import { fetchXPost, parseStatusUrl } from '../x-post.ts';
 import { isDateTitle, todayTitle } from './date.ts';
 import { ogObjectKey } from './og.ts';
-import { appendToPage, getSource, renamePage, savePage, searchTitles } from './db.ts';
+import {
+	appendToPage,
+	getSource,
+	listPagesAfter,
+	renamePage,
+	savePage,
+	searchTitles
+} from './db.ts';
 import { ensureLinkCards } from './link-cards.ts';
 import { loadSearch } from './views.ts';
 
@@ -27,6 +34,8 @@ const UPLOAD_TYPES: Record<string, string> = {
 	png: 'image/png',
 	gif: 'image/gif'
 };
+/** 手元の vault への書き出しで 1 回に返すページの数（本文つき。CPU 10ms に収まる量） */
+const SYNC_PAGE_SIZE = 200;
 /** 1 回に聞けるリンクカードの数 */
 const MAX_CARD_URLS = 30;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -68,6 +77,13 @@ export const api = new Hono<Env>()
 	.get('/titles', async (c) => {
 		const q = c.req.query('q') ?? '';
 		return c.json(await searchTitles(c.env.DB, q));
+	})
+	// 手元の vault（scripts/sync.ts）への書き出し。after より大きい id のページを id の順に。next が null なら終わり
+	.get('/sync/pages', async (c) => {
+		const after = Math.max(Number(c.req.query('after')) || 0, 0);
+		const rows = await listPagesAfter(c.env.DB, after, SYNC_PAGE_SIZE + 1);
+		const pages = rows.slice(0, SYNC_PAGE_SIZE);
+		return c.json({ pages, next: rows.length > SYNC_PAGE_SIZE ? pages.at(-1)!.id : null });
 	})
 	// ヘッダーの検索窓のインクリメンタル検索
 	.get('/search', async (c) => {

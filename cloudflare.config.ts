@@ -32,7 +32,12 @@ export default defineConfig(({ mode }) => ({
 			// Cloudflare Access（アプリ「infixer.link edit」）。Worker 側でも JWT を検証する。
 			// 空にすると編集ホストは常に 403（fail closed）
 			ACCESS_TEAM_DOMAIN: bindings.text('hidden-wildflower-3b2f.cloudflareaccess.com'),
-			ACCESS_AUD: bindings.text('6a1ecbc9224a013470f2005d16b934b0d613fec7ba048df82cafb4980d827fc2')
+			ACCESS_AUD: bindings.text('6a1ecbc9224a013470f2005d16b934b0d613fec7ba048df82cafb4980d827fc2'),
+			// Access アプリ「infixer.link sync」（edit.infixer.link/api/sync だけ。手元の同期コマンドの読み取り用の鍵を通す）。
+			// /api/sync/ でだけ、こちらの JWT も受け付ける。
+			ACCESS_SYNC_AUD: bindings.text(
+				'bcf8d6bbbce7150c9fd579235dbd0c7c6dafed55ec9eb085f48475bd788ee412'
+			)
 		},
 		domains: ['infixer.link', 'edit.infixer.link'],
 		// 独自ドメインだけで公開する（*.workers.dev やプレビュー URL からは見せない）

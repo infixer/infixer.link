@@ -28,6 +28,7 @@ src/
   lib/unfurl.ts        リンクカードの中身を取る（OGP・oEmbed・X）
   lib/x-post.ts        X のポスト（syndication の JSON → 引用ブロックの Markdown）
   lib/title.ts         タイトル ⇄ URL
+  lib/sync/vault.ts    手元の vault への書き出し（ページ ⇄ ファイル、何を書く・消すかを決める）
   lib/server/date.ts   日付とカレンダー（Temporal。サーバー専用）
   lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop・検索）
   lib/server/views.ts  トップ・検索・カレンダーの画面データ（公開・編集で共通）
@@ -35,8 +36,8 @@ src/
   routes/(public)/     公開ページ（csr = false）
   routes/__edit/       編集ページ
 migrations/            D1 のスキーマ
-scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン）
-docs/                  まだ作っていないものの設計
+scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン・vault への同期）
+docs/                  設計（RSS リーダー・手元の vault との同期）
 ```
 
 ## 画面
@@ -113,18 +114,19 @@ node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換�
 
 ## API（編集ホスト）
 
-|                        |                                                                             |
-| ---------------------- | --------------------------------------------------------------------------- |
-| `GET /api/titles?q=`   | タイトル補完                                                                |
-| `GET /api/search?q=`   | キーワード検索（検索窓の候補）                                              |
-| `PUT /api/og?title=`   | OGP 画像（PNG）を保存                                                       |
-| `PUT /api/files?name=` | 画像（`<32桁の16進>.webp` など、10MB まで）を R2 の `files/img/` に保存     |
-| `POST /api/cards`      | `{ urls }` のリンクカードの中身（無いものは取りに行く）                     |
-| `GET /api/x?url=`      | X のポストの中身                                                            |
-| `GET /api/page?title=` | 本文と rev                                                                  |
-| `PUT /api/page`        | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除 |
-| `POST /api/rename`     | `{ from, to }` でページの名前を変える（同じ名前があれば 409）               |
-| `POST /api/append`     | `{ text, title? }` を末尾に追記（title を省略すると今日の日付ページ）       |
+|                              |                                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /api/titles?q=`         | タイトル補完                                                                           |
+| `GET /api/search?q=`         | キーワード検索（検索窓の候補）                                                         |
+| `PUT /api/og?title=`         | OGP 画像（PNG）を保存                                                                  |
+| `PUT /api/files?name=`       | 画像（`<32桁の16進>.webp` など、10MB まで）を R2 の `files/img/` に保存                |
+| `POST /api/cards`            | `{ urls }` のリンクカードの中身（無いものは取りに行く）                                |
+| `GET /api/x?url=`            | X のポストの中身                                                                       |
+| `GET /api/page?title=`       | 本文と rev                                                                             |
+| `PUT /api/page`              | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除            |
+| `POST /api/rename`           | `{ from, to }` でページの名前を変える（同じ名前があれば 409）                          |
+| `POST /api/append`           | `{ text, title? }` を末尾に追記（title を省略すると今日の日付ページ）                  |
+| `GET /api/sync/pages?after=` | 手元の vault への書き出し用。id の順に本文つきで 200 件ずつ（`next` が null で終わり） |
 
 追記はいつも末尾に入るので、エディタを開いたまま追記されても自動でマージされる。
 
@@ -178,10 +180,13 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 - `owner-only` は infixer.net の Diary アプリと共用なので、トークン用のポリシーは別に作る（`owner-only` に足さない）
 - Worker の `verifyAccess` は署名・発行元・aud だけを見るので、Service Token で通ったリクエストの JWT もそのまま通る
 - PWA の manifest も Access の内側にあるので、`<link rel="manifest" crossorigin="use-credentials">` でクッキー付きで読む
+- 手元の同期コマンドの鍵は、`edit.infixer.link/api/sync` だけを守る別の Access アプリ「infixer.link sync」にだけ通す（読み取りしかできない）。
+  パスの長い方のアプリが優先される。このアプリの JWT は aud が違うので、Worker は `/api/sync/` でだけ `ACCESS_SYNC_AUD` も受け付ける
 
-| 用途               | トークン                 | ポリシー                  | 期限       |
-| ------------------ | ------------------------ | ------------------------- | ---------- |
-| iOS ショートカット | `infixer-link-shortcuts` | `service-token-shortcuts` | 2027-12-12 |
+| 用途                                  | トークン                 | ポリシー                                                  | 期限       |
+| ------------------------------------- | ------------------------ | --------------------------------------------------------- | ---------- |
+| iOS ショートカット                    | `infixer-link-shortcuts` | `service-token-shortcuts`                                 | 2027-12-12 |
+| 手元の vault への同期（読み取りだけ） | `infixer-link-sync`      | `service-token-sync`（アプリ「infixer.link sync」にだけ） | 2027-12-12 |
 
 ## iOS ショートカットから追記
 
@@ -206,7 +211,27 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 
 鍵の元は Mac の `~/.config/infixer-link/service-token-shortcuts.json`（本人だけが読める。リポジトリには入れない）。
 
+## 手元の vault（Obsidian）への同期
+
+全ページと画像を手元の vault（`~/infixer.link`）に書き出し、vault を git でコミットして非公開リポジトリ
+`infixer/infixer.link.vault` に push する（バックアップ・Obsidian で読む・AI に読ませる）。設計は [docs/local-sync.md](docs/local-sync.md)。
+
+```sh
+pnpm sync               # 本番から書き出して、vault をコミット・push
+pnpm sync --dry-run     # 何をするかだけ表示
+pnpm sync --local       # 開発サーバー（pnpm dev）から。試すときは --vault <別のフォルダ> --no-git も
+```
+
+- 今はサーバー → 手元の一方向。公開ページのファイルは手元では読むだけで、書き換えても次の同期でサーバーの内容に戻る
+  （書き換えた内容は `.sync/conflicts/<日時>/` に退避）
+- `private/` の下は手元だけのメモ。同期は触らず、git のバックアップにだけ入る。サーバーでは `private/…` というタイトルを作れない
+- 1 ページ 1 ファイル（タイトルの `/` はフォルダ）。先頭に `id` と `title` の frontmatter、あとは本文そのまま。
+  Obsidian でファイル名に使えない文字（`\ : * ? " < > | # ^`）は全角にする。ファイルの更新日時はページの更新日時
+- 本文の画像（`/files/…`）は vault の `files/` に置く（R2 の公開ドメインから。手元に無いものだけ）
+- サーバーで消えたページが 20 件を超えたら、何もせずに止まる（`--allow-deletes` で続ける）
+- 鍵は `~/.config/infixer-link/service-token-sync.json`
+
 ## まだ作っていないもの
 
 - [RSS リーダー](docs/rss-reader.md)（別のリポジトリにする案）
-- [手元のファイルとの同期](docs/local-sync.md)
+- 手元の vault からの書き戻し（[docs/local-sync.md](docs/local-sync.md) の 2 段目）
