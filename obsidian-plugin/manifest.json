@@ -1,0 +1,9 @@
+{
+	"id": "infixer-sync",
+	"name": "infixer.link 同期",
+	"version": "0.1.0",
+	"minAppVersion": "1.0.0",
+	"description": "ガーデン（infixer.link）の全ページを vault に書き出し、vault を GitHub にバックアップする（pnpm sync）。",
+	"author": "infixer",
+	"isDesktopOnly": true
+}

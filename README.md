@@ -37,6 +37,7 @@ src/
   routes/__edit/       編集ページ
 migrations/            D1 のスキーマ
 scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン・vault への同期）
+obsidian-plugin/       Obsidian から vault への同期を動かすプラグイン
 docs/                  設計（RSS リーダー・手元の vault との同期）
 ```
 
@@ -230,6 +231,9 @@ pnpm sync --local       # 開発サーバー（pnpm dev）から。試すとき�
 - 本文の画像（`/files/…`）は vault の `files/` に置く（R2 の公開ドメインから。手元に無いものだけ）
 - サーバーで消えたページが 20 件を超えたら、何もせずに止まる（`--allow-deletes` で続ける）
 - 鍵は `~/.config/infixer-link/service-token-sync.json`
+- Obsidian からは、左のリボンのボタンかコマンドパレットの「ガーデンと同期」で動かす。中身は `obsidian-plugin/` の小さなプラグイン
+  （`pnpm sync` と同じことをして、結果をお知らせに出す）。vault の `.obsidian/plugins/infixer-sync/` に `manifest.json` と `main.js` を
+  コピーし、設定の「コミュニティプラグイン」で有効にする
 
 ## まだ作っていないもの
 
