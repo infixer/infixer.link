@@ -29,12 +29,13 @@ export async function loadHome(db: D1Database, url: URL) {
 		Math.max(Number.parseInt(url.searchParams.get('page') ?? '', 10) || 1, 1),
 		500
 	);
-	const { rows, hasMore } = await listCards(db, {
+	const { pinned, rows, hasMore } = await listCards(db, {
 		limit: HOME_PAGE_SIZE,
 		offset: (page - 1) * HOME_PAGE_SIZE
 	});
 	return {
-		cards: rows.map(toCard),
+		// ピン留めの印はトップの一覧でだけ付ける（関連ページなどのカードには付けない）
+		cards: [...pinned.map((row) => ({ ...toCard(row), pinned: true })), ...rows.map(toCard)],
 		prevHref: page > 1 ? (page === 2 ? '/' : `/?page=${page - 1}`) : null,
 		nextHref: hasMore ? `/?page=${page + 1}` : null
 	};

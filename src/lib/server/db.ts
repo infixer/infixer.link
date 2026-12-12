@@ -390,18 +390,51 @@ export async function getSource(
 	return db.prepare('SELECT title, body, rev FROM pages WHERE key = ?1').bind(key).first();
 }
 
-/** 更新が新しい順のカード（1 件多く取って次のページがあるかを知る） */
+/**
+ * トップのカード。ピン留めしたものはピンした順に先頭（1 ページ目だけ）、残りは更新が新しい順。
+ * 残りは 1 件多く取って次のページがあるかを知る。1 往復で取る
+ */
 export async function listCards(
 	db: D1Database,
 	{ limit, offset }: { limit: number; offset: number }
-): Promise<{ rows: CardRow[]; hasMore: boolean }> {
-	const { results } = await db
+): Promise<{ pinned: CardRow[]; rows: CardRow[]; hasMore: boolean }> {
+	const rest = db
 		.prepare(
-			`SELECT title, updated_at, ${HEAD('')} FROM pages ORDER BY updated_at DESC LIMIT ?1 OFFSET ?2`
+			`SELECT title, updated_at, ${HEAD('')} FROM pages WHERE pinned_at IS NULL
+			 ORDER BY updated_at DESC LIMIT ?1 OFFSET ?2`
 		)
-		.bind(limit + 1, offset)
-		.all<CardRow>();
-	return { rows: results.slice(0, limit), hasMore: results.length > limit };
+		.bind(limit + 1, offset);
+	if (offset > 0) {
+		const { results } = await rest.all<CardRow>();
+		return { pinned: [], rows: results.slice(0, limit), hasMore: results.length > limit };
+	}
+	const [pinnedRes, restRes] = await db.batch<CardRow>([
+		db.prepare(
+			`SELECT title, updated_at, ${HEAD('')} FROM pages WHERE pinned_at IS NOT NULL
+			 ORDER BY pinned_at, id`
+		),
+		rest
+	]);
+	return {
+		pinned: pinnedRes.results,
+		rows: restRes.results.slice(0, limit),
+		hasMore: restRes.results.length > limit
+	};
+}
+
+/**
+ * ピン留めする・外す。もうピン留めしているページをもう一度ピン留めしても順番は変わらない。
+ * 本文は変えないので、更新日時と rev はそのまま。ページがなければ false
+ */
+export async function setPinned(db: D1Database, key: string, pinned: boolean): Promise<boolean> {
+	const result = await db
+		.prepare(
+			`UPDATE pages SET pinned_at = CASE WHEN ?2 THEN coalesce(pinned_at, ?3) ELSE NULL END
+			 WHERE key = ?1`
+		)
+		.bind(key, pinned ? 1 : 0, Date.now())
+		.run();
+	return result.meta.changes > 0;
 }
 
 /** from〜to（どちらも YYYY/MM/DD、両端を含む）の日付ページ */

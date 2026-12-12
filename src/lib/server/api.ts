@@ -13,7 +13,8 @@ import {
 	listPagesAfter,
 	renamePage,
 	savePage,
-	searchTitles
+	searchTitles,
+	setPinned
 } from './db.ts';
 import { ensureLinkCards } from './link-cards.ts';
 import { loadSearch } from './views.ts';
@@ -191,6 +192,15 @@ export const api = new Hono<Env>()
 			await c.env.MEDIA.delete(ogObjectKey(from));
 		}
 		return c.json(result);
+	})
+	// トップの先頭に固定する・外す（{ title, pinned }）
+	.post('/pin', async (c) => {
+		const data = await readJson(c.req.raw);
+		const title = str(data.title, 'title');
+		if (typeof data.pinned !== 'boolean')
+			throw new HTTPException(400, { message: 'pinned must be boolean' });
+		const found = await setPinned(c.env.DB, titleKey(title), data.pinned);
+		return found ? c.json({ pinned: data.pinned }) : c.json({ error: 'not found' }, 404);
 	})
 	.post('/append', async (c) => {
 		const data = await readJson(c.req.raw);

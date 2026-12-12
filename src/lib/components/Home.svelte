@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import type { Card } from '../cards.ts';
 	import { SITE_NAME } from '../config.ts';
 	import CardGrid from './CardGrid.svelte';
@@ -12,12 +13,31 @@
 		editable?: boolean;
 	};
 	let { cards, prevHref, nextHref, editable = false }: Props = $props();
+
+	/** うまくいかなかったときのお知らせ（読み上げにも伝える） */
+	let message = $state('');
+
+	/** ピン留めする・外す（編集側）。並びが変わるので一覧を取り直す */
+	async function pin(title: string, pinned: boolean) {
+		message = '';
+		const res = await fetch('/api/pin', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ title, pinned })
+		}).catch(() => null);
+		if (!res?.ok) {
+			message = pinned ? 'ピン留めできませんでした' : 'ピン留めを外せませんでした';
+			return;
+		}
+		await invalidateAll();
+	}
 </script>
 
 <h1 class="visually-hidden">{SITE_NAME}</h1>
 
 {#if editable}
-	<CardGrid {cards}>
+	<p class="message" role="status">{message}</p>
+	<CardGrid {cards} onpin={pin}>
 		{#snippet first()}<NewPageCard />{/snippet}
 	</CardGrid>
 {:else if cards.length > 0}
@@ -36,6 +56,13 @@
 <style>
 	.empty {
 		color: var(--color-muted);
+	}
+
+	/* 読み上げ用の領域は消さずに置いておき、文字があるときだけ場所を取る */
+	.message:not(:empty) {
+		margin-block-end: var(--space-3);
+		font-size: var(--text-sm);
+		color: var(--color-danger);
 	}
 
 	nav {

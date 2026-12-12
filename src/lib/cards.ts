@@ -8,6 +8,8 @@ export type Card = {
 	image: string | null;
 	/** 更新日（2026/12/11） */
 	date: string;
+	/** ピン留めしている（トップの一覧でだけ付く） */
+	pinned?: boolean;
 };
 
 /** 「n年前の今日」 */
