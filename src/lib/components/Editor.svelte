@@ -9,11 +9,12 @@
 		keymap,
 		placeholder
 	} from '@codemirror/view';
-	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+	import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 	import { existingField, linkKeys, livePreview, setCards, setExisting } from '../editor/live.ts';
 	import { renameLinks } from '../markup/rename.ts';
 	import { linkWrap } from '../editor/link-wrap.ts';
+	import { listIndent } from '../editor/list-indent.ts';
 	import { contentName, prepareImage } from '../editor/image.ts';
 	import { pasteHandlers } from '../editor/paste.ts';
 	import type { LinkCard } from '../unfurl.ts';
@@ -359,6 +360,7 @@
 					highlightActiveLine(),
 					livePreview({ navigate, loadCards }),
 					linkWrap(),
+					listIndent(),
 					pasteHandlers({ uploadImage, fetchXPost, onError: showNotice }),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
@@ -369,7 +371,6 @@
 								return true;
 							}
 						},
-						indentWithTab,
 						...defaultKeymap,
 						...historyKeymap
 					]),

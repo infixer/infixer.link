@@ -229,7 +229,7 @@ function standalone(doc: Text, codes: Uint8Array, n: number): boolean {
 }
 
 /** 各行がコードブロックの中か（フェンス行 = 1、中身 = 2）。文書が変わったときだけ作り直す */
-function codeLines(doc: Text): Uint8Array {
+export function codeLines(doc: Text): Uint8Array {
 	const kinds = new Uint8Array(doc.lines + 1);
 	let open: string | null = null;
 	for (let n = 1; n <= doc.lines; n++) {
