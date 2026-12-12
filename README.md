@@ -229,18 +229,20 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 
 ## 手元の vault（Obsidian）への同期
 
-全ページと画像を手元の vault（`~/infixer.link`）に書き出し、vault を git でコミットして非公開リポジトリ
-`infixer/infixer.link.vault` に push する（バックアップ・Obsidian で読む・AI に読ませる）。設計は [docs/local-sync.md](docs/local-sync.md)。
+全ページと画像を手元の vault（`~/infixer.link`）に書き出す（Obsidian で読む・書く、AI に読ませる）。設計は [docs/local-sync.md](docs/local-sync.md)。
+同期のプログラムはこのリポジトリにあり（`scripts/sync.ts`・`src/lib/sync/vault.ts`・`obsidian-plugin/`・`scripts/launchd/`）、vault には書き出したファイルしか置かない。
+バックアップはしない（`private/` は Mac の中だけ。控えがほしくなったら別のドライブに写す）。
 
 ```sh
-pnpm sync               # 本番から書き出して、vault をコミット・push
+pnpm sync               # 本番から書き出す
 pnpm sync --dry-run     # 何をするかだけ表示
-pnpm sync --local       # 開発サーバー（pnpm dev）から。試すときは --vault <別のフォルダ> --no-git も
+pnpm sync --local       # 開発サーバー（pnpm dev）から。試すときは --vault <別のフォルダ> も
+pnpm sync --git         # 書き出したあと vault を git でコミット・push する（vault が git のリポジトリのとき。ふだんは使わない）
 ```
 
 - 今はサーバー → 手元の一方向。公開ページのファイルは手元では読むだけで、書き換えても次の同期でサーバーの内容に戻る
   （書き換えた内容は `.sync/conflicts/<日時>/` に退避）
-- `private/` の下は手元だけのメモ。同期は触らず、git のバックアップにだけ入る。サーバーでは `private/…` というタイトルを作れない
+- `private/` の下は手元だけのメモ。同期は触らず、サーバーにも送らない。サーバーでは `private/…` というタイトルを作れない
 - 1 ページ 1 ファイル（タイトルの `/` はフォルダ）。先頭に `id` と `title` の frontmatter、あとは本文そのまま。
   Obsidian でファイル名に使えない文字（`\ : * ? " < > | # ^`）は全角にする。ファイルの更新日時はページの更新日時
 - 本文の画像（`/files/…`）は vault の `files/` に置く（R2 の公開ドメインから。手元に無いものだけ）
@@ -249,7 +251,7 @@ pnpm sync --local       # 開発サーバー（pnpm dev）から。試すとき�
 - Obsidian からは、左のリボンのボタンかコマンドパレットの「ガーデンと同期」で動かす。中身は `obsidian-plugin/` の小さなプラグイン
   （`pnpm sync` と同じことをして、結果をお知らせに出す）。vault の `.obsidian/plugins/infixer-sync/` に `manifest.json` と `main.js` を
   コピーし、設定の「コミュニティプラグイン」で有効にする
-- 毎朝 5 時にも launchd で動かす（`scripts/launchd/link.infixer.sync.plist`。スリープ中だった日は起きたときに。記録は `~/Library/Logs/infixer-link-sync.log`）。
+- 毎週月曜の朝 5 時にも launchd で動かす（`scripts/launchd/link.infixer.sync.plist`。スリープ中だったときは起きたときに。記録は `~/Library/Logs/infixer-link-sync.log`）。
   入れ方と止め方は plist の先頭に書いてある
 - 同時に 2 つは動かない（`.sync/lock`）。後から動いた方は何もせずに終わる
 

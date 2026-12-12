@@ -1,8 +1,10 @@
 /**
- * 手元の vault（Obsidian）にガーデンの全ページと画像を書き出し、vault を git でコミットして push する。
+ * 手元の vault（Obsidian）にガーデンの全ページと画像を書き出す。
  * docs/local-sync.md の 1 段目（サーバー → 手元の一方向）。
  *
- *   node scripts/sync.ts [--vault <dir>] [--local] [--dry-run] [--no-images] [--no-git] [--allow-deletes]
+ *   node scripts/sync.ts [--vault <dir>] [--local] [--dry-run] [--no-images] [--git] [--allow-deletes]
+ *
+ * - --git を付けたときだけ、vault を git でコミットして push する（バックアップ用。ふだんは使わない）
  *
  * - vault は既定で ~/infixer.link。private/ など手元だけのフォルダには触らない
  * - 公開ページのファイルは読むだけ。手元で書き換えたものは .sync/conflicts/ に退避してからサーバーの内容に戻す
@@ -44,7 +46,7 @@ const { values: opts } = parseArgs({
 		local: { type: 'boolean', default: false },
 		'dry-run': { type: 'boolean', default: false },
 		'no-images': { type: 'boolean', default: false },
-		'no-git': { type: 'boolean', default: false },
+		git: { type: 'boolean', default: false },
 		'allow-deletes': { type: 'boolean', default: false }
 	}
 });
@@ -156,7 +158,7 @@ function commitAndPush(summary: string) {
 }
 
 /**
- * 同時に 2 つ動かない（Obsidian のボタンと毎朝の自動実行が重なると git がぶつかる）。
+ * 同時に 2 つ動かない（Obsidian のボタンと毎週の自動実行が重なると、同じファイルを同時に書いてしまう）。
  * 前の同期が途中で落ちて印だけ残っていたら、その印は無視して進む
  */
 function lock(): boolean {
@@ -236,7 +238,7 @@ if (images?.failed.length) {
 }
 
 if (dryRun) console.log('（--dry-run なので書き込んでいません）');
-else if (!opts['no-git']) {
+else if (opts.git) {
 	commitAndPush(
 		`書く ${plan.writes.length}・消す ${plan.removes.length}` +
 			(images?.got ? `・画像 ${images.got}` : '')

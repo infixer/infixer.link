@@ -5,12 +5,14 @@
 
 ## 決めたこと（2026-12-12）
 
-- 目的は「手元で書く」「バックアップ」「AI に読ませる」。エディタは Obsidian
+- 目的は「手元で書く」「AI に読ませる」。エディタは Obsidian（はじめは「バックアップ」もあったが、同じ日のうちに要らないことにした。下）
 - vault は `~/infixer.link`（iCloud の外。iPhone から手元のファイルを触ることはない。iPhone ではサーバーを直接書く）
-- vault は丸ごと git に入れ、非公開リポジトリ `infixer/infixer.link.vault` に push する（画像も入れる。Cloudflare が無くなっても残るように）
+- ~~vault は丸ごと git に入れ、非公開リポジトリ `infixer/infixer.link.vault` に push する~~ → やめた。バックアップは要らない。
+  同期のプログラムは infixer.link のリポジトリにあり、vault には書き出したファイルしか置かない。`private/` は Mac の中だけで、控えがほしくなったら別のドライブに写す。
+  git でコミット・push したいときだけ `pnpm sync --git`
 - 公開しないメモは `private/` の下に置く。同期は触らず、サーバー（D1）にも送らない。サーバーでは `private/…` というタイトルを作れないようにした
   - 大学の講義メモなどもここ。手元だけなので、iPhone や編集画面からは見えない
-- 同期はすぐでなくてよい。手で（Obsidian のボタン）か、1 日 1 回
+- 同期はすぐでなくてよい。手で（Obsidian のボタン）と、週に 1 回の自動実行
 - 同期用の鍵は読み取りだけ。`edit.infixer.link/api/sync` だけを守る Access アプリに通す
 
 ## 方針
@@ -26,7 +28,7 @@
 ## 手元のファイルの形
 
 ```
-~/infixer.link/              ← vault（git のリポジトリ）
+~/infixer.link/              ← vault
   2026/12/11.md              ← 日付ページ（タイトルの / はフォルダ）
   サカナクション.md
   files/cosense/6afe….webp   ← 本文の画像（本文の /files/… がそのまま vault の中を指す）
@@ -110,12 +112,12 @@ git と同じく、**最後に同期した状態**・**手元の今**・**サー
   - 手元で消した → 書き戻す
 - 消えたページが 20 件を超えたら止める。サーバーのページが 0 件のときも止める
 - 画像は手元に無いものだけ取る（名前は中身のハッシュなので、同じ名前なら同じ画像）。手元の画像は消さない
-- 最後に vault を `git add -A` → コミット → push（`private/` も入る）
+- `--git` を付けたときだけ、最後に vault を `git add -A` → コミット → push（ふだんはしない）
 
 動かし方（作った）：
 
 - Obsidian のリボンのボタンとコマンドパレットの「ガーデンと同期」（`obsidian-plugin/`。Shell commands プラグインは Obsidian 1.15 で設定画面が出なかったので、自前の小さなプラグインにした）
-- 毎朝 5 時に launchd（`scripts/launchd/link.infixer.sync.plist`）
+- 毎週月曜の朝 5 時に launchd（`scripts/launchd/link.infixer.sync.plist`）
 - 2 つが重ならないよう、`.sync/lock` で同時には 1 つしか動かない
 
 ## 無料枠への影響
