@@ -36,6 +36,8 @@
 		--color-text: light-dark(#1d1d1f, #e6e6e9);
 		--color-muted: light-dark(#6b6b72, #9c9ca5);
 		--color-border: light-dark(#e3e3de, #2f2f36);
+		/* 入力欄など、枠が見えないと場所がわからない部品の枠（背景と 3:1 以上） */
+		--color-border-strong: light-dark(#85858c, #71717b);
 		--color-link: light-dark(#1a5bb8, #82b1ff);
 		--color-link-missing: light-dark(#b23a55, #ff8fa6);
 		--color-focus: light-dark(#1a5bb8, #82b1ff);
@@ -79,6 +81,15 @@
 		--radius: 6px;
 		--measure: 44rem;
 		--measure-wide: 80rem;
+	}
+
+	/* テーマを固定したとき（src/lib/theme.ts）。light-dark() の色がまとめて切り替わる */
+	:root[data-theme='light'] {
+		color-scheme: light;
+	}
+
+	:root[data-theme='dark'] {
+		color-scheme: dark;
 	}
 }
 
@@ -130,6 +141,30 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
+	}
+
+	/* キーボードで最初に Tab を押したときだけ出る「本文へスキップ」 */
+	.skip-link {
+		position: fixed;
+		inset-block-start: var(--space-2);
+		inset-inline-start: var(--space-2);
+		z-index: 30;
+		padding: var(--space-2) var(--space-3);
+		color: var(--color-text);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-pop);
+		translate: 0 calc(-100% - var(--space-4));
+	}
+
+	.skip-link:focus {
+		translate: none;
+	}
+
+	/* スキップ先として動かすだけなので、枠は出さない */
+	:where(main:focus) {
+		outline: none;
 	}
 }
 
@@ -263,8 +298,8 @@
 		border-radius: var(--radius);
 	}
 
-	/* Cosense のアイコン（[名前.icon]）は文字と同じ大きさ */
-	.prose :where(img[alt$='.icon']) {
+	/* Cosense のアイコン（[名前.icon]）は文字と同じ大きさ（src/lib/markup/syntax.ts が .icon を付ける） */
+	.prose :where(img.icon) {
 		display: inline;
 		block-size: 1.4em;
 		inline-size: auto;
@@ -279,6 +314,21 @@
 
 	.prose .page-link {
 		font-weight: 500;
+	}
+
+	/*
+	 * 本文中のリンクは色だけでなく下線でも示す（リンクと地の文の色の差が 3:1 に届かないため）。
+	 * 目立ちすぎないよう細く薄くして、触れたときだけ濃くする
+	 */
+	.prose :where(a:not(.link-card)) {
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+		text-underline-offset: 0.2em;
+	}
+
+	.prose :where(a:not(.link-card):hover) {
+		text-decoration-color: currentcolor;
 	}
 
 	.prose .page-link.is-missing {

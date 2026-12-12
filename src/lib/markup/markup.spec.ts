@@ -21,6 +21,19 @@ describe('extractLinks', () => {
 });
 
 describe('renderHtml', () => {
+	it('アイコン（名前.icon）は名前だけを alt にして icon クラスを付ける', () => {
+		const html = renderHtml('コメント![me.icon](/files/gyazo/me.png)');
+		expect(html).toContain('alt="me"');
+		expect(html).toContain('class="icon"');
+		expect(html).not.toContain('.icon"');
+	});
+
+	it('ふつうの画像の alt はそのまま', () => {
+		const html = renderHtml('![写真](/files/img/a.webp)');
+		expect(html).toContain('alt="写真"');
+		expect(html).not.toContain('class="icon"');
+	});
+
 	it('日付ページへのリンクはスラッシュを保ったパスになる', () => {
 		expect(renderHtml('[[2026/12/11]]')).toContain('href="/2026/12/11"');
 	});

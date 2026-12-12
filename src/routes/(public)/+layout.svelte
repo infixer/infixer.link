@@ -2,11 +2,12 @@
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { data, children }: LayoutProps = $props();
 </script>
 
-<SiteHeader />
+<a href="#main" class="skip-link">本文へスキップ</a>
+<SiteHeader theme={data.theme} />
 
-<main>
+<main id="main" tabindex="-1">
 	{@render children()}
 </main>

@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** 選ばれたテーマ。null はシステムの設定に従う（hooks.server.ts がクッキーから読む） */
+			theme: import('#lib/theme.ts').ThemeChoice | null;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

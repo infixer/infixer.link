@@ -139,11 +139,23 @@
 		--weekday-color: var(--color-saturday);
 	}
 
-	th[data-weekday],
-	td[data-weekday] .day {
+	th,
+	.day {
 		color: var(--weekday-color, inherit);
 	}
 
+	/*
+	 * 前後の月の日は、曜日の色をやめて薄い灰色にする。
+	 * 半透明にすると文字が読めない濃さ（コントラスト 2:1 前後）まで落ちるので、色で薄くする
+	 */
+	.out {
+		--weekday-color: var(--color-muted);
+	}
+
+	/*
+	 * 今日は塗りつぶした丸。土日でも曜日の色を使わない（以前は曜日の色のほうが強く効いて、
+	 * 土曜は青い丸に青い数字で読めなくなっていた）。.today .day は .day より詳細度が高いので必ず勝つ
+	 */
 	.today .day {
 		font-weight: 700;
 		color: var(--color-on-accent);
@@ -153,10 +165,6 @@
 	.selected a {
 		background: var(--color-surface);
 		box-shadow: inset 0 0 0 2px var(--color-accent);
-	}
-
-	.out a {
-		opacity: 0.45;
 	}
 
 	.excerpt {
@@ -169,6 +177,18 @@
 		line-height: 1.5;
 		color: var(--color-muted);
 		overflow-wrap: anywhere;
+	}
+
+	/* 強制カラー（Windows のハイコントラストなど）では背景と影が消えるので、枠で示す */
+	@media (forced-colors: active) {
+		.today .day {
+			outline: 2px solid CanvasText;
+		}
+
+		.selected a {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
 	}
 
 	/* 狭い画面では本文の代わりに点だけ */
@@ -192,6 +212,7 @@
 			font-size: 0;
 			background: var(--color-accent);
 			border-radius: 999px;
+			forced-color-adjust: none;
 		}
 	}
 </style>

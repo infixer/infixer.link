@@ -177,11 +177,23 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	// 画像は遅延読み込み
 	const defaultImage = md.renderer.rules.image!;
 	md.renderer.rules.image = (tokens, idx, opts, env, self) => {
-		const src = String(tokens[idx].attrGet('src') ?? '');
+		const token = tokens[idx];
+		const src = String(token.attrGet('src') ?? '');
 		const media = (env as RenderOptions | undefined)?.media;
-		if (src && media) tokens[idx].attrSet('src', media(src));
-		tokens[idx].attrSet('loading', 'lazy');
-		tokens[idx].attrSet('decoding', 'async');
+		if (src && media) token.attrSet('src', media(src));
+		token.attrSet('loading', 'lazy');
+		token.attrSet('decoding', 'async');
+		// Cosense のアイコン（![名前.icon](…)）は、読み上げで「.icon」まで読まれないよう名前だけを alt にする
+		const name = iconName(self.renderInlineAsText(token.children ?? [], opts, env));
+		if (name !== null && token.children?.length === 1) {
+			token.children[0].content = name;
+			token.attrJoin('class', 'icon');
+		}
 		return defaultImage(tokens, idx, opts, env, self);
 	};
+}
+
+/** アイコン（名前.icon）なら名前を返す */
+export function iconName(alt: string): string | null {
+	return alt.endsWith('.icon') && alt.length > 5 ? alt.slice(0, -5) : null;
 }

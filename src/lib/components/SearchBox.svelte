@@ -194,8 +194,15 @@
 		font-size: var(--text-sm);
 		color: inherit;
 		background: var(--color-surface);
-		border: 1px solid var(--color-border);
+		/* 入力欄の場所がわかるよう、枠は背景と 3:1 以上の濃さにする */
+		border: 1px solid var(--color-border-strong);
 		border-radius: 999px;
+	}
+
+	/* 目に見えるラベルの代わりなので、ブラウザ既定の薄い色にしない */
+	input::placeholder {
+		color: var(--color-muted);
+		opacity: 1;
 	}
 
 	input:focus-visible {

@@ -418,7 +418,12 @@
 </script>
 
 <div class="editor" bind:this={host}></div>
-<p class="status" data-status={status} aria-live="polite">{labels[status]}</p>
+<!--
+	保存状態は目で見る用。打つたびに「編集中」「保存中」と読み上げられないよう、
+	読み上げは保存に失敗したときだけ（競合は下の role="alert" が伝える）
+-->
+<p class="status" data-status={status}>{labels[status]}</p>
+<p class="visually-hidden" role="status">{status === 'error' ? labels.error : ''}</p>
 {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
 {#if conflict}
@@ -554,10 +559,15 @@
 		border-radius: 4px;
 	}
 
+	/* 公開側の .prose と同じく、リンクは下線でも示す */
 	.editor :global(.cm-live-link),
 	.editor :global(.cm-live-ext) {
 		color: var(--color-link);
 		font-weight: 500;
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+		text-underline-offset: 0.2em;
 	}
 
 	.editor :global(.cm-live-link.is-missing) {
@@ -576,6 +586,7 @@
 
 	.editor :global([data-href]:hover) {
 		text-decoration: underline;
+		text-decoration-color: currentcolor;
 	}
 
 	.editor :global(.cm-live-strong) {
@@ -600,7 +611,7 @@
 		margin-block-end: 0.875em;
 	}
 
-	.editor :global(.cm-live-image[alt$='.icon']) {
+	.editor :global(.cm-live-image.icon) {
 		block-size: 1.4em;
 		margin: 0;
 		vertical-align: text-bottom;

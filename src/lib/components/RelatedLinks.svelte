@@ -41,6 +41,14 @@
 		font-weight: 400;
 	}
 
+	/* 「を経由」と並ぶので、本文と同じく下線でもリンクとわかるようにする */
+	h2 a {
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+		text-underline-offset: 0.2em;
+	}
+
 	.is-missing {
 		color: var(--color-link-missing);
 	}

@@ -3,6 +3,8 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { dev } from '$app/env';
 import { EDIT_PREFIX, isEditHost } from '#lib/host.ts';
 import { verifyAccess } from '#lib/server/access.ts';
+import { readTheme, saveTheme } from '#lib/server/theme.ts';
+import { THEME_ACTION } from '#lib/theme.ts';
 
 const notFound = () => new Response('Not Found', { status: 404 });
 
@@ -29,7 +31,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!allowed) return new Response('Forbidden', { status: 403 });
 	}
 
-	const response = await resolve(event);
+	// テーマ（ライト・ダーク・システムに従う）。どちらのホストでも同じクッキーを読む
+	if (pathname === THEME_ACTION && event.request.method === 'POST') return saveTheme(event);
+	const theme = readTheme(event);
+	event.locals.theme = theme;
+
+	const response = await resolve(event, {
+		// app.html の <html data-theme="%theme%">。色は app.css が color-scheme で切り替える
+		transformPageChunk: ({ html }) => html.replace('%theme%', theme ?? 'system')
+	});
 
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');

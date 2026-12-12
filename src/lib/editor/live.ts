@@ -15,6 +15,7 @@ import {
 	type DecorationSet,
 	type ViewUpdate
 } from '@codemirror/view';
+import { iconName } from '../markup/syntax.ts';
 import { titleKey, titleToPath } from '../title.ts';
 import type { LinkCard } from '../unfurl.ts';
 
@@ -97,7 +98,10 @@ class ImageWidget extends WidgetType {
 		const img = document.createElement('img');
 		img.className = 'cm-live-image';
 		img.src = this.src;
-		img.alt = this.alt;
+		// 公開側と同じく、アイコンは名前だけを alt にして .icon を付ける
+		const icon = iconName(this.alt);
+		img.alt = icon ?? this.alt;
+		if (icon !== null) img.classList.add('icon');
 		img.loading = 'lazy';
 		img.decoding = 'async';
 		img.referrerPolicy = 'no-referrer';
