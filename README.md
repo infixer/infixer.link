@@ -172,8 +172,38 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 - Access アプリ「infixer.link edit」（`edit.infixer.link` 全体）。ポリシーは再利用ポリシー `owner-only`（本人のメールのみ許可）
 - セッション 2 週間、Cookie は HttpOnly / SameSite=Lax
 - Worker 側でも `Cf-Access-Jwt-Assertion` を検証する（`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD`）
-- RSS リーダーや iOS ショートカットなどブラウザ以外から API を呼ぶときは、Access の Service Token を発行してポリシーに追加する（まだ発行していない）
+- ブラウザ以外（iOS ショートカットなど）から API を呼ぶときは Access の Service Token を使う。
+  用途ごとに 1 つ発行し、それだけを通す再利用ポリシー（Service Auth）を作ってアプリに足す。漏れたらそのトークンを消せば止まる（下の表）
+- `owner-only` は infixer.net の Diary アプリと共用なので、トークン用のポリシーは別に作る（`owner-only` に足さない）
+- Worker の `verifyAccess` は署名・発行元・aud だけを見るので、Service Token で通ったリクエストの JWT もそのまま通る
 - PWA の manifest も Access の内側にあるので、`<link rel="manifest" crossorigin="use-credentials">` でクッキー付きで読む
+
+| 用途               | トークン                 | ポリシー                  | 期限       |
+| ------------------ | ------------------------ | ------------------------- | ---------- |
+| iOS ショートカット | `infixer-link-shortcuts` | `service-token-shortcuts` | 2027-12-12 |
+
+## iOS ショートカットから追記
+
+エディタを開かずに、今日の日付ページへ一言足す（`POST /api/append`）。
+
+1. Mac で鍵を取り出す（ユニバーサルクリップボードで iPhone に貼れる。1 つずつ）
+
+   ```sh
+   python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.config/infixer-link/service-token-shortcuts.json')))['client_id'],end='')" | pbcopy
+   python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.config/infixer-link/service-token-shortcuts.json')))['client_secret'],end='')" | pbcopy
+   ```
+
+2. ショートカット App で新しいショートカットを作る
+   1. 「入力を要求」（テキスト）。共有シートから使うなら代わりに「ショートカットの入力」
+   2. 「URL の内容を取得」
+      - URL：`https://edit.infixer.link/api/append`
+      - 方法：POST
+      - ヘッダ：`CF-Access-Client-Id` と `CF-Access-Client-Secret`（1 で取り出した値）
+      - 本文を要求：JSON。キー `text`（テキスト）に「提供された入力」。今日以外のページに足すときはキー `title` も
+   3. （任意）「通知を表示」
+3. 鍵の期限は 2027-12-12。切れる前に `cf zero-trust access service-tokens rotate` で作り直し、ショートカットのヘッダを差し替える
+
+鍵の元は Mac の `~/.config/infixer-link/service-token-shortcuts.json`（本人だけが読める。リポジトリには入れない）。
 
 ## まだ作っていないもの
 

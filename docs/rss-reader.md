@@ -113,8 +113,8 @@ link-cards と同じく手元のコマンドで取る、という逃げ道を残
 - 日付ページの末尾に `<url>` の 1 行を足す（今の `appendToPage` を使う）。URL だけの行なので、公開側でリンクカードになる
 - `card` を `link_cards` に入れておく。庭の側でその記事を取りに行かずに済み、フィードの情報（サイトが OGP を持っていなくても）でカードが出る
 - 同じ URL がもうそのページにあれば足さない（2 回拾っても 1 枚）
-- 認証は Cloudflare Access の **Service Token**。edit.infixer.link の Access アプリに「Service Auth」のポリシーを 1 つ足し、
-  `verifyAccess` が Service Token の JWT も通すようにする。iOS ショートカットからの追記や手元の同期と**同じ鍵の仕組み**なので、1 回作れば 3 つで使える
+- 認証は Cloudflare Access の **Service Token**。iOS ショートカット用に作ったのと同じ形で、RSS リーダー用のトークンと、
+  それだけを通す再利用ポリシー（Service Auth）を足す（README の「編集ホストの保護」）。`verifyAccess` は今のままで通る
   （鍵は用途ごとに別に発行し、漏れたらそれだけ止められるようにする）
 - 別の案：同じアカウントの Worker どうしなら Service Binding で直接呼べ、インターネットにも Access にも出ない。
   ただし SvelteKit が作る Worker に別の入り口を足す必要があるので、まずは Service Token で作り、必要なら移す
