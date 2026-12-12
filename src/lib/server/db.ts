@@ -175,7 +175,7 @@ export async function savePage(
 	return { ok: false, current: await getSource(db, key) };
 }
 
-/** 末尾に追記する（RSS・ショートカットなどの入口用）。ページがなければ作る */
+/** 末尾に追記する（ショートカットなどの入口用）。ページがなければ作る */
 export async function appendToPage(
 	db: D1Database,
 	input: { title: string; text: string }

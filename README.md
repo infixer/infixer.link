@@ -39,7 +39,7 @@ src/
 migrations/            D1 のスキーマ
 scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン・vault への同期）
 obsidian-plugin/       Obsidian から vault への同期を動かすプラグイン
-docs/                  設計（RSS リーダー・手元の vault との同期）
+docs/                  設計（手元の vault との同期）
 ```
 
 ## アクセシビリティで決めていること
@@ -257,5 +257,4 @@ pnpm sync --git         # 書き出したあと vault を git でコミット・
 
 ## まだ作っていないもの
 
-- [RSS リーダー](docs/rss-reader.md)（別のリポジトリにする案）
 - 手元の vault からの書き戻し（[docs/local-sync.md](docs/local-sync.md) の 2 段目）
