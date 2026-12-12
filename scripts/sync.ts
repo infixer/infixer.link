@@ -134,18 +134,21 @@ function commitAndPush(summary: string) {
 		return;
 	}
 	git('add', '-A');
-	if (!git('status', '--porcelain').trim()) {
+	if (git('status', '--porcelain').trim()) {
+		const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 16);
+		git('commit', '-q', '-m', `同期 ${stamp}（${summary}）`);
+		console.log('git：コミットしました');
+	} else {
 		console.log('git：変更なし');
-		return;
 	}
-	const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 16);
-	git('commit', '-q', '-m', `同期 ${stamp}（${summary}）`);
-	if (!git('remote').trim()) return;
+	// 前回 push できなかった分も送るので、変更がなくても push する（送るものがなければすぐ終わる）
+	const remote = git('remote').trim().split('\n')[0];
+	if (!remote) return;
 	try {
-		git('push', '-q');
-		console.log('git：コミットして push しました');
+		git('push', '-q', '-u', remote, 'HEAD');
+		console.log(`git：${remote} に push しました`);
 	} catch (error) {
-		console.warn('git：コミットはしましたが、push できませんでした', (error as Error).message);
+		console.warn('git：push できませんでした（次の同期でまた送ります）', (error as Error).message);
 	}
 }
 
