@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+	毎朝 5 時に手元の vault へ同期する（scripts/sync.ts）。スリープ中だった日は起きたときに動く。
+	入れる：cp scripts/launchd/link.infixer.sync.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/link.infixer.sync.plist
+	止める：launchctl bootout gui/$(id -u)/link.infixer.sync && rm ~/Library/LaunchAgents/link.infixer.sync.plist
+	記録：~/Library/Logs/infixer-link-sync.log
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>link.infixer.sync</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/local/bin/node</string>
+		<string>scripts/sync.ts</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>/Users/katsuseryo/chat/infixer.link</string>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>5</integer>
+		<key>Minute</key>
+		<integer>0</integer>
+	</dict>
+	<key>StandardOutPath</key>
+	<string>/Users/katsuseryo/Library/Logs/infixer-link-sync.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/katsuseryo/Library/Logs/infixer-link-sync.log</string>
+</dict>
+</plist>

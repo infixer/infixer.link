@@ -234,6 +234,9 @@ pnpm sync --local       # 開発サーバー（pnpm dev）から。試すとき�
 - Obsidian からは、左のリボンのボタンかコマンドパレットの「ガーデンと同期」で動かす。中身は `obsidian-plugin/` の小さなプラグイン
   （`pnpm sync` と同じことをして、結果をお知らせに出す）。vault の `.obsidian/plugins/infixer-sync/` に `manifest.json` と `main.js` を
   コピーし、設定の「コミュニティプラグイン」で有効にする
+- 毎朝 5 時にも launchd で動かす（`scripts/launchd/link.infixer.sync.plist`。スリープ中だった日は起きたときに。記録は `~/Library/Logs/infixer-link-sync.log`）。
+  入れ方と止め方は plist の先頭に書いてある
+- 同時に 2 つは動かない（`.sync/lock`）。後から動いた方は何もせずに終わる
 
 ## まだ作っていないもの
 

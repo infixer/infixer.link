@@ -13,13 +13,16 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
+	closeSync,
 	copyFileSync,
 	existsSync,
 	mkdirSync,
+	openSync,
 	readdirSync,
 	readFileSync,
 	rmdirSync,
 	rmSync,
+	unlinkSync,
 	utimesSync,
 	writeFileSync
 } from 'node:fs';
@@ -152,9 +155,38 @@ function commitAndPush(summary: string) {
 	}
 }
 
+/**
+ * 同時に 2 つ動かない（Obsidian のボタンと毎朝の自動実行が重なると git がぶつかる）。
+ * 前の同期が途中で落ちて印だけ残っていたら、その印は無視して進む
+ */
+function lock(): boolean {
+	const path = inVault('.sync/lock');
+	mkdirSync(dirname(path), { recursive: true });
+	try {
+		closeSync(openSync(path, 'wx'));
+	} catch {
+		const pid = Number(readFileSync(path, 'utf8'));
+		try {
+			if (pid) process.kill(pid, 0);
+			if (pid) return false;
+		} catch {
+			// 印を残したプロセスはもう無い
+		}
+	}
+	writeFileSync(path, String(process.pid));
+	process.on('exit', () => {
+		if (readFileSync(path, 'utf8') === String(process.pid)) unlinkSync(path);
+	});
+	return true;
+}
+
 // ---- ここから ----
 
 if (!existsSync(vault)) throw new Error(`vault がありません: ${vault}`);
+if (!dryRun && !lock()) {
+	console.log('別の同期が動いているので、今回はしません');
+	process.exit(0);
+}
 const prev: SyncState = existsSync(statePath)
 	? (JSON.parse(readFileSync(statePath, 'utf8')) as SyncState)
 	: emptyState();

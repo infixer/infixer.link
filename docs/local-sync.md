@@ -112,9 +112,11 @@ git と同じく、**最後に同期した状態**・**手元の今**・**サー
 - 画像は手元に無いものだけ取る（名前は中身のハッシュなので、同じ名前なら同じ画像）。手元の画像は消さない
 - 最後に vault を `git add -A` → コミット → push（`private/` も入る）
 
-まだやっていないこと：
+動かし方（作った）：
 
-- Obsidian のボタン（コミュニティプラグイン「Shell commands」から `pnpm sync` を呼ぶ）と、1 日 1 回の自動実行（launchd）
+- Obsidian のリボンのボタンとコマンドパレットの「ガーデンと同期」（`obsidian-plugin/`。Shell commands プラグインは Obsidian 1.15 で設定画面が出なかったので、自前の小さなプラグインにした）
+- 毎朝 5 時に launchd（`scripts/launchd/link.infixer.sync.plist`）
+- 2 つが重ならないよう、`.sync/lock` で同時には 1 つしか動かない
 
 ## 無料枠への影響
 
