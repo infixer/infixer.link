@@ -179,6 +179,16 @@
 		overflow-wrap: anywhere;
 	}
 
+	/*
+	 * PC（横に並べて左に止めるとき）は、マスの高さを画面の高さに合わせて、6 週ぶんが画面に収まるようにする。
+	 * 12rem はヘッダー・月の見出し・曜日の行・余白の分
+	 */
+	@media (width >= 72rem) and (height >= 40rem) {
+		td {
+			block-size: clamp(4.5rem, calc((100dvh - 12rem) / 6), 6.5rem);
+		}
+	}
+
 	/* 強制カラー（Windows のハイコントラストなど）では背景と影が消えるので、枠で示す */
 	@media (forced-colors: active) {
 		.today .day {

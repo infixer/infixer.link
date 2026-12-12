@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Editor from '#lib/components/Editor.svelte';
 	import MonthCalendar from '#lib/components/MonthCalendar.svelte';
 	import { SITE_NAME } from '#lib/config.ts';
@@ -7,6 +7,16 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	/*
+	 * 日付を選ぶリンクは、カレンダーの位置を保つためスクロールしない（data-sveltekit-noscroll）。
+	 * ただ PC でカレンダーを止めているときは、選び直した日のページを頭から見せる（app.css と同じ条件）
+	 */
+	afterNavigate(({ type }) => {
+		if (type === 'link' && matchMedia('(width >= 72rem) and (height >= 40rem)').matches) {
+			window.scrollTo({ top: 0 });
+		}
+	});
 </script>
 
 <svelte:head>

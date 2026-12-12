@@ -226,8 +226,15 @@
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			align-items: start;
 		}
+	}
 
-		.calendar-page > .day {
+	/*
+	 * PC では左のカレンダーを止めておき、右のその日のページだけが流れるようにする。
+	 * スクロールはページ全体のまま（中に別のスクロール領域を作らない）。
+	 * カレンダーが画面に収まらない低い画面では止めない（下の週が見えなくなるので）
+	 */
+	@media (width >= 72rem) and (height >= 40rem) {
+		.calendar-page > .calendar {
 			position: sticky;
 			inset-block-start: 4.5rem;
 		}
