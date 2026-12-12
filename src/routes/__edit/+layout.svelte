@@ -11,7 +11,6 @@
 		manifest はクッキー付きで取る（use-credentials がないとログイン画面に飛ばされて読めない）
 	-->
 	<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
-	<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 	<meta name="apple-mobile-web-app-title" content="infixer" />
 	<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 	<meta name="theme-color" content="#141417" media="(prefers-color-scheme: dark)" />

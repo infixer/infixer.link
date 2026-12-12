@@ -57,7 +57,8 @@ docs/                  まだ作っていないものの設計
 - 日付ページの下に「n年前の今日」（同じ月日の過去 30 年分のうち、ページがあるもの）
 - 画像は本文に貼り付けるかドロップすると、ブラウザで WebP（長い辺 1600px・画質 0.8。GIF はそのまま）にして R2 に送り、`![](/files/img/…)` が入る。名前は中身のハッシュ
 - X のポストの URL だけを貼ると、中身を取って引用ブロック（下の「記法」）に置き換わる
-- 編集ホストはホーム画面に追加できる（PWA。`static/manifest.webmanifest`、アイコンは `node scripts/pwa-icons.ts` でアバターから作る）
+- 編集ホストはホーム画面に追加できる（PWA。`static/manifest.webmanifest`）
+- ファビコン（`static/favicon.ico`、丸く切り抜いたアバター）と PWA のアイコンは `node scripts/pwa-icons.ts` で `static/avatar.jpg` から作る
 
 ## OGP 画像
 
