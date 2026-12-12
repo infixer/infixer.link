@@ -1,4 +1,6 @@
-import type { MarkdownIt, StateInline } from 'markdown-it';
+import type { MarkdownIt, StateCore, StateInline, Token } from 'markdown-it';
+import type { LinkCard } from '../unfurl.ts';
+import { parseStatusUrl } from '../x-post.ts';
 import type { RenderOptions } from './index.ts';
 
 type Options = {
@@ -52,11 +54,97 @@ const hashtag: InlineRule = (state, silent) => {
 	return true;
 };
 
+/** 行が URL だけ（自動リンク 1 つだけ）なら、その URL */
+function bareUrl(children: Token[]): { url: string; text: string } | null {
+	const parts = children.filter((t) => !(t.type === 'text' && t.content.trim() === ''));
+	if (parts.length !== 3) return null;
+	const [open, text, close] = parts;
+	if (open.type !== 'link_open' || text.type !== 'text' || close.type !== 'link_close') return null;
+	if (open.markup !== 'linkify' && open.markup !== 'autolink') return null;
+	const url = String(open.attrGet('href') ?? '');
+	return /^https?:\/\//i.test(url) ? { url, text: text.content } : null;
+}
+
+/** URL だけの段落（リストの項目も）をリンクカードにする。中身は表示のときに env.cards から引く */
+function linkCards(state: StateCore) {
+	const { tokens } = state;
+	for (let i = 0; i + 2 < tokens.length; i++) {
+		const [open, inline, close] = [tokens[i], tokens[i + 1], tokens[i + 2]];
+		if (open.type !== 'paragraph_open' || inline.type !== 'inline') continue;
+		if (close.type !== 'paragraph_close') continue;
+		const found = bareUrl(inline.children ?? []);
+		if (!found) continue;
+		const card = new state.Token('link_card', '', 0);
+		card.block = true;
+		card.map = open.map;
+		card.level = open.level;
+		card.hidden = open.hidden;
+		card.meta = found;
+		tokens.splice(i, 3, card);
+	}
+}
+
+/**
+ * X のポストの引用（> [@handle](ポストの URL): 本文…）に印を付ける。
+ * 書いたもの（Cosense から移したもの、エディタに URL を貼って変換したもの）をそのまま X のカードとして描く
+ */
+function xPosts(state: StateCore) {
+	const { tokens } = state;
+	for (let i = 0; i + 2 < tokens.length; i++) {
+		if (tokens[i].type !== 'blockquote_open' || tokens[i + 1].type !== 'paragraph_open') continue;
+		const children = tokens[i + 2].children;
+		if (tokens[i + 2].type !== 'inline' || !children) continue;
+		const [open, label, close, rest] = children;
+		if (open?.type !== 'link_open' || label?.type !== 'text' || close?.type !== 'link_close')
+			continue;
+		if (!parseStatusUrl(String(open.attrGet('href') ?? '')) || !label.content.startsWith('@')) {
+			continue;
+		}
+		if (rest?.type !== 'text' || !rest.content.startsWith(':')) continue;
+
+		tokens[i].attrJoin('class', 'x-post');
+		open.attrJoin('class', 'x-post-author');
+		// 「@handle: 本文」→ 名前の行と本文を分ける
+		rest.content = rest.content.replace(/^:\s*/, '');
+		if (rest.content) children.splice(3, 0, new state.Token('softbreak', 'br', 0));
+		else children.splice(3, 1);
+	}
+}
+
+function linkCardHtml(card: LinkCard, url: string, esc: (s: string) => string): string {
+	const desc = card.description
+		? `<span class="link-card-desc">${esc(card.description)}</span>`
+		: '';
+	const image = card.image
+		? `<img class="link-card-image" src="${esc(card.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+		: '';
+	return (
+		`<a class="link-card" href="${esc(url)}" rel="noopener noreferrer">` +
+		`<span class="link-card-text"><span class="link-card-title">${esc(card.title)}</span>${desc}` +
+		`<span class="link-card-site">${esc(card.site)}</span></span>${image}</a>`
+	);
+}
+
 export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	const { escapeHtml } = md.utils;
 
 	md.inline.ruler.before('link', 'wikilink', wikilink);
 	md.inline.ruler.before('link', 'hashtag', hashtag);
+	// 自動リンク（linkify）のあとで見る
+	md.core.ruler.after('linkify', 'link_card', linkCards);
+	md.core.ruler.after('link_card', 'x_post', xPosts);
+
+	md.renderer.rules.link_card = (tokens, idx, _opts, env) => {
+		const token = tokens[idx];
+		const { url, text } = token.meta as { url: string; text: string };
+		const card = (env as RenderOptions | undefined)?.cards?.(url);
+		const html = card
+			? linkCardHtml(card, url, escapeHtml)
+			: `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${escapeHtml(text)}</a>`;
+		// リストの中（段落が隠れている）では <p> で包まない
+		if (token.hidden) return html;
+		return card ? `${html}\n` : `<p>${html}</p>\n`;
+	};
 
 	const pageLink = (title: string, text: string, env: unknown) => {
 		const exists = (env as RenderOptions | undefined)?.exists?.(options.key(title)) ?? true;

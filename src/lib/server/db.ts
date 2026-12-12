@@ -29,6 +29,8 @@ export type PageView = {
 	/** 日付ページのとき、実在する前後の日付ページ */
 	prevDaily: string | null;
 	nextDaily: string | null;
+	/** 日付ページのとき、前の年の同じ日のページ（「n年前の今日」。新しい順） */
+	pastDays: (CardRow & { key: string })[];
 };
 
 const DAILY_GLOB = '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]';
@@ -38,8 +40,16 @@ const TWO_HOP_ROWS = 400;
 /** カードの要約に使う本文の冒頭（画像を拾えるよう少し長めに取る） */
 const HEAD = (alias: string) => `substr(${alias}body, 1, 600) AS head`;
 
-/** ページ表示に必要なものを 1 往復で取る */
-export async function getPageView(db: D1Database, key: string, daily: boolean): Promise<PageView> {
+/**
+ * ページ表示に必要なものを 1 往復で取る。
+ * pastKeys: 日付ページのとき、前の年の同じ日のキー（「n年前の今日」。キーの一致で引くので索引だけで済む）
+ */
+export async function getPageView(
+	db: D1Database,
+	key: string,
+	daily: boolean,
+	pastKeys: string[] = []
+): Promise<PageView> {
 	const pageId = '(SELECT id FROM pages WHERE key = ?1)';
 	const statements = [
 		db.prepare('SELECT * FROM pages WHERE key = ?1').bind(key),
@@ -79,11 +89,18 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 				.prepare(
 					`SELECT title FROM pages WHERE key > ?1 AND key GLOB '${DAILY_GLOB}' ORDER BY key ASC LIMIT 1`
 				)
-				.bind(key)
+				.bind(key),
+			db
+				.prepare(
+					`SELECT key, title, updated_at, ${HEAD('')} FROM pages
+					 WHERE key IN (SELECT value FROM json_each(?1)) ORDER BY key DESC`
+				)
+				.bind(JSON.stringify(pastKeys))
 		);
 	}
 
-	const [pageRes, existingRes, backRes, twoHopRes, prevRes, nextRes] = await db.batch(statements);
+	const [pageRes, existingRes, backRes, twoHopRes, prevRes, nextRes, pastRes] =
+		await db.batch(statements);
 
 	const groups = new Map<string, TwoHopRows>();
 	for (const row of twoHopRes.results as (CardRow & {
@@ -107,7 +124,8 @@ export async function getPageView(db: D1Database, key: string, daily: boolean): 
 		backlinks: backRes.results as CardRow[],
 		twoHop: [...groups.values()],
 		prevDaily: (prevRes?.results[0] as { title: string } | undefined)?.title ?? null,
-		nextDaily: (nextRes?.results[0] as { title: string } | undefined)?.title ?? null
+		nextDaily: (nextRes?.results[0] as { title: string } | undefined)?.title ?? null,
+		pastDays: (pastRes?.results ?? []) as (CardRow & { key: string })[]
 	};
 }
 

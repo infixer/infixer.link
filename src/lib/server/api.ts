@@ -2,10 +2,13 @@ import { Hono } from 'hono';
 import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { titleKey, titleProblem } from '../title.ts';
+import { cardKey } from '../markup/index.ts';
 import { loadGoogleFont } from '../og/font.ts';
+import { fetchXPost, parseStatusUrl } from '../x-post.ts';
 import { isDateTitle, todayTitle } from './date.ts';
 import { ogObjectKey } from './og.ts';
 import { appendToPage, getSource, renamePage, savePage, searchTitles } from './db.ts';
+import { ensureLinkCards } from './link-cards.ts';
 import { loadSearch } from './views.ts';
 
 /**
@@ -16,6 +19,16 @@ type Env = { Bindings: Cloudflare.Env };
 
 const MAX_BODY_CHARS = 500_000;
 const MAX_OG_BYTES = 1_000_000;
+/** 貼り付けた画像（ブラウザで WebP にしたもの。GIF はそのまま） */
+const MAX_UPLOAD_BYTES = 10_000_000;
+const UPLOAD_TYPES: Record<string, string> = {
+	webp: 'image/webp',
+	jpg: 'image/jpeg',
+	png: 'image/png',
+	gif: 'image/gif'
+};
+/** 1 回に聞けるリンクカードの数 */
+const MAX_CARD_URLS = 30;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {
@@ -36,6 +49,17 @@ function str(value: unknown, name: string, { optional = false } = {}): string {
 		throw new HTTPException(400, { message: `${name} must be string` });
 	if (value.length > MAX_BODY_CHARS) throw new HTTPException(413, { message: `${name} too large` });
 	return value;
+}
+
+/**
+ * 本文をそのまま R2 へ流す（Worker で読み込まないので CPU を使わない）。R2 は長さの分かるストリームしか受け取らない。
+ * FixedLengthStream は workerd にしかないので、Node で動かす開発サーバーでは null を返し、呼ぶ側がいったん読み込む
+ */
+function knownLength(body: ReadableStream, length: number): ReadableStream | null {
+	if (typeof FixedLengthStream === 'undefined') return null;
+	const { readable, writable } = new FixedLengthStream(length);
+	void body.pipeTo(writable).catch(() => {});
+	return readable;
 }
 
 export const api = new Hono<Env>()
@@ -77,6 +101,45 @@ export const api = new Hono<Env>()
 			httpMetadata: { contentType: 'image/png' }
 		});
 		return c.json({ ok: true });
+	})
+	// リンクカードの中身（エディタのライブプレビュー用）。無いものはここで取りに行って保存する
+	.post('/cards', async (c) => {
+		const data = await readJson(c.req.raw);
+		if (!Array.isArray(data.urls)) throw new HTTPException(400, { message: 'urls must be array' });
+		const raw = data.urls
+			.filter((u): u is string => typeof u === 'string' && /^https?:\/\//i.test(u))
+			.slice(0, MAX_CARD_URLS);
+		// 書かれたままの URL → 表示側と同じキー
+		const keys = new Map(raw.map((u) => [u, cardKey(u)]));
+		const cards = await ensureLinkCards(c.env.DB, [...new Set(keys.values())]);
+		const out: Record<string, unknown> = {};
+		for (const [u, key] of keys) if (cards.has(key)) out[u] = cards.get(key);
+		return c.json({ cards: out });
+	})
+	// X のポストの中身（エディタに URL を貼ったとき、引用ブロックに変える）
+	.get('/x', async (c) => {
+		const url = c.req.query('url') ?? '';
+		if (!parseStatusUrl(url)) throw new HTTPException(400, { message: 'not a post url' });
+		const post = await fetchXPost(url);
+		return post ? c.json({ post }) : c.json({ error: 'not found' }, 404);
+	})
+	// 貼り付けた画像を R2 に置く。名前は中身のハッシュ（ブラウザで計算）なので、同じ画像は同じ URL になる
+	.put('/files', async (c) => {
+		const name = /^([0-9a-f]{32})\.(webp|jpg|png|gif)$/.exec(c.req.query('name') ?? '');
+		if (!name) throw new HTTPException(400, { message: 'invalid name' });
+		const type = UPLOAD_TYPES[name[2]];
+		if (c.req.header('content-type') !== type) {
+			throw new HTTPException(415, { message: `${type} only` });
+		}
+		const length = Number(c.req.header('content-length'));
+		if (!length || length > MAX_UPLOAD_BYTES)
+			throw new HTTPException(413, { message: 'too large' });
+		const key = `files/img/${name[0]}`;
+		if (!c.req.raw.body) throw new HTTPException(400, { message: 'empty body' });
+		await c.env.MEDIA.put(key, knownLength(c.req.raw.body, length) ?? (await c.req.arrayBuffer()), {
+			httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' }
+		});
+		return c.json({ path: `/${key}` });
 	})
 	.get('/page', async (c) => {
 		const title = c.req.query('title');

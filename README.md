@@ -11,7 +11,7 @@
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                                                |
 | API                        | Hono（`/api/*`、編集ホストのみ）                                                                                  |
-| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ）                                                      |
+| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ、`link_cards` はリンクカードの中身）                   |
 | 画像                       | R2（`infixer-link-media`）。本文の画像は `files/…`、OGP 画像は `og/…`。本文の画像は `files.infixer.link` から配る |
 | エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー                              |
 | 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）                                       |
@@ -23,7 +23,10 @@ src/
   hooks.ts             編集ホストなら /__edit/* に振り分け（reroute）
   hooks.server.ts      公開ホストからの API・編集ルートを遮断、編集ホストで Access JWT を検証
   lib/markup/          記法（Markdown + [[リンク]] + #タグ）。記法の知識はここだけ（summary.ts はカードの要約）
-  lib/editor/live.ts   編集画面のライブプレビュー（記法の表示用の近似）
+  lib/editor/live.ts   編集画面のライブプレビュー（記法の表示用の近似。リンクカードも）
+  lib/editor/paste.ts  貼り付け・ドロップ（画像を送る、X のポストを引用ブロックにする）
+  lib/unfurl.ts        リンクカードの中身を取る（OGP・oEmbed・X）
+  lib/x-post.ts        X のポスト（syndication の JSON → 引用ブロックの Markdown）
   lib/title.ts         タイトル ⇄ URL
   lib/server/date.ts   日付とカレンダー（Temporal。サーバー専用）
   lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop・検索）
@@ -32,6 +35,8 @@ src/
   routes/(public)/     公開ページ（csr = false）
   routes/__edit/       編集ページ
 migrations/            D1 のスキーマ
+scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン）
+docs/                  まだ作っていないものの設計
 ```
 
 ## 画面
@@ -49,6 +54,10 @@ migrations/            D1 のスキーマ
 - 本文で範囲を選んで `[` を押すと、その文字がリンク（`[[…]]`）になる（Cosense と同じ。日本語入力中の「でも同じ）
 - 編集画面でタイトルをクリックすると名前を変えられる（Enter で確定、Esc で取り消し）。ほかのページの `[[旧名]]` と `#旧名` も新しい名前に書き換わる（コードの中は除く）。日付のページは変えられない。公開側の古い URL は 404 になる
 - `/calendar` `/search` `/og` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
+- 日付ページの下に「n年前の今日」（同じ月日の過去 30 年分のうち、ページがあるもの）
+- 画像は本文に貼り付けるかドロップすると、ブラウザで WebP（長い辺 1600px・画質 0.8。GIF はそのまま）にして R2 に送り、`![](/files/img/…)` が入る。名前は中身のハッシュ
+- X のポストの URL だけを貼ると、中身を取って引用ブロック（下の「記法」）に置き換わる
+- 編集ホストはホーム画面に追加できる（PWA。`static/manifest.webmanifest`、アイコンは `node scripts/pwa-icons.ts` でアバターから作る）
 
 ## OGP 画像
 
@@ -58,6 +67,7 @@ infixer.net と同じデザイン（暗い背景の中央にタイトル、左�
 - 公開側の `og:image` は `/og/ページ名.png`。まだ画像がなければ共通画像 `static/og.png` に転送
 - フォントは Noto Sans JP（Google Fonts からタイトルの文字だけを `/api/og/font` 経由で取得）
 - デザインは `src/lib/og/template.ts`。変えたら `OG_VERSION`（`src/lib/og/constants.ts`）を上げると、開いたページから作り直される。共通画像は `pnpm og:default` で作り直す
+- まだ開いていないページの分は `node scripts/og-backfill.ts [--local] [--dry-run]` で手元でまとめて作って R2 に置ける（Cosense から移した 2,112 ページ分はこれで作った）
 
 ## 本文の画像
 
@@ -81,16 +91,24 @@ node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換�
 - 月のページ（日付ページへのリンクが並ぶだけのもの）はカレンダーで代わるので移していない
 - 画像は長い辺 1600px・画質 80 の WebP にした（Gyazo の元画像は平均 2 MB あったため）。元の画像は作業用のフォルダに残る
 - X のポストの画像（pbs.twimg.com）はコピーせず、リンクのまま
-- 手元のファイルとの同期の設計は [docs/local-sync.md](docs/local-sync.md)
 
 ## 記法
 
 - `[[ページ名]]` / `[[ページ名|表示名]]` … ページリンク（存在しないページへのリンクも可）
 - `#タグ` … ページリンクと同じ扱い
+- URL だけの行（`<https://…>` も） … リンクカード（タイトル・説明・画像）。中身は `link_cards` にあるものだけを使い、無ければ普通のリンク
+- `> [@名前](https://x.com/…/status/…): 本文` で始まる引用 … X のポストのカード（貼り付けると自動でこの形になる）
 - それ以外は Markdown（改行はそのまま改行）
 - 日付ページのタイトルは `2026/12/11`（URL は `/2026/12/11`）
 
 記法を変えるときは `src/lib/markup/` を差し替えて、全ページの本文を変換し、`links` を作り直す。
+
+### リンクカード
+
+- 中身は編集画面で開いたときに取る（`POST /api/cards`。1 回に 6 件まで取りに行き、残りは画面が続けて聞く）。公開側は外へ取りに行かず、D1 にあるものを出すだけ
+- 普通のサイトは `<head>` の OGP（256KB まで）、YouTube・Spotify は oEmbed、X は syndication の JSON、PDF はファイル名
+- 取れなかった URL は 7 日たつまで取り直さない
+- まだ開いていないページの分は `node scripts/link-cards.ts [--local] [--retry] [--reuse-local]` で手元からまとめて取る（同じサイトには 1 件ずつ間を空ける）。`--reuse-local` は手元の D1 にある結果をそのまま本番に入れる
 
 ## API（編集ホスト）
 
@@ -99,6 +117,9 @@ node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換�
 | `GET /api/titles?q=`   | タイトル補完                                                                |
 | `GET /api/search?q=`   | キーワード検索（検索窓の候補）                                              |
 | `PUT /api/og?title=`   | OGP 画像（PNG）を保存                                                       |
+| `PUT /api/files?name=` | 画像（`<32桁の16進>.webp` など、10MB まで）を R2 の `files/img/` に保存     |
+| `POST /api/cards`      | `{ urls }` のリンクカードの中身（無いものは取りに行く）                     |
+| `GET /api/x?url=`      | X のポストの中身                                                            |
 | `GET /api/page?title=` | 本文と rev                                                                  |
 | `PUT /api/page`        | `{ title, body, baseRev }` で保存（rev が合わなければ 409）。空の本文は削除 |
 | `POST /api/rename`     | `{ from, to }` でページの名前を変える（同じ名前があれば 409）               |
@@ -151,4 +172,10 @@ pnpm db:migrate:remote    # migrations/ を追加したとき
 - Access アプリ「infixer.link edit」（`edit.infixer.link` 全体）。ポリシーは再利用ポリシー `owner-only`（本人のメールのみ許可）
 - セッション 2 週間、Cookie は HttpOnly / SameSite=Lax
 - Worker 側でも `Cf-Access-Jwt-Assertion` を検証する（`ACCESS_TEAM_DOMAIN` / `ACCESS_AUD`）
-- RSS リーダーや iOS ショートカットなどブラウザ以外から API を呼ぶときは、Access の Service Token を発行してポリシーに追加する
+- RSS リーダーや iOS ショートカットなどブラウザ以外から API を呼ぶときは、Access の Service Token を発行してポリシーに追加する（まだ発行していない）
+- PWA の manifest も Access の内側にあるので、`<link rel="manifest" crossorigin="use-credentials">` でクッキー付きで読む
+
+## まだ作っていないもの
+
+- [RSS リーダー](docs/rss-reader.md)（別のリポジトリにする案）
+- [手元のファイルとの同期](docs/local-sync.md)

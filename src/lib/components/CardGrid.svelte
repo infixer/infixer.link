@@ -12,6 +12,7 @@
 	{#each cards as card (card.title)}
 		<li>
 			<a class="card" href={titleToPath(card.title)}>
+				{#if card.label}<span class="label">{card.label}</span>{/if}
 				<span class="title">{card.title}</span>
 				{#if card.image}
 					<img
@@ -67,6 +68,13 @@
 		.card:hover {
 			transform: translateY(-1px);
 		}
+	}
+
+	.label {
+		margin-block-end: calc(-1 * var(--space-2));
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-muted);
 	}
 
 	.title {

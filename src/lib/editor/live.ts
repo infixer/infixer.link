@@ -16,6 +16,7 @@ import {
 	type ViewUpdate
 } from '@codemirror/view';
 import { titleKey, titleToPath } from '../title.ts';
+import type { LinkCard } from '../unfurl.ts';
 
 // ---- 実在するリンク先（未作成リンクの色分け用） ----
 
@@ -25,6 +26,18 @@ export const existingField = StateField.define<Set<string>>({
 	create: () => new Set(),
 	update(value, tr) {
 		for (const e of tr.effects) if (e.is(setExisting)) value = e.value;
+		return value;
+	}
+});
+
+// ---- リンクカードの中身（URL だけの行。null は取れなかったもの） ----
+
+export const setCards = StateEffect.define<Map<string, LinkCard | null>>();
+
+export const cardsField = StateField.define<Map<string, LinkCard | null>>({
+	create: () => new Map(),
+	update(value, tr) {
+		for (const e of tr.effects) if (e.is(setCards)) value = new Map([...value, ...e.value]);
 		return value;
 	}
 });
@@ -96,6 +109,49 @@ class ImageWidget extends WidgetType {
 	}
 }
 
+function span(cls: string, text?: string): HTMLSpanElement {
+	const el = document.createElement('span');
+	el.className = cls;
+	if (text !== undefined) el.textContent = text;
+	return el;
+}
+
+/** URL だけの行のリンクカード（公開側の .link-card と同じ見た目）。タイトルをクリックするとページを開く */
+class CardWidget extends WidgetType {
+	constructor(readonly card: LinkCard) {
+		super();
+	}
+	eq(other: CardWidget) {
+		const [a, b] = [this.card, other.card];
+		return a.url === b.url && a.title === b.title && a.image === b.image;
+	}
+	toDOM() {
+		const card = span('link-card cm-live-card');
+		const text = span('link-card-text');
+		const title = span('link-card-title cm-live-ext', this.card.title);
+		title.dataset.href = this.card.url;
+		text.appendChild(title);
+		if (this.card.description) text.appendChild(span('link-card-desc', this.card.description));
+		text.appendChild(span('link-card-site', this.card.site));
+		card.appendChild(text);
+		if (this.card.image) {
+			const img = document.createElement('img');
+			img.className = 'link-card-image';
+			img.src = this.card.image;
+			img.alt = '';
+			img.loading = 'lazy';
+			img.decoding = 'async';
+			img.referrerPolicy = 'no-referrer';
+			card.appendChild(img);
+		}
+		return card;
+	}
+	// タイトル以外をクリックすると行が編集状態になり、URL が見える
+	ignoreEvent() {
+		return false;
+	}
+}
+
 const bullet = Decoration.replace({ widget: new BulletWidget() });
 const rule = Decoration.replace({ widget: new RuleWidget() });
 const hide = Decoration.replace({});
@@ -137,6 +193,36 @@ const HEADING = /^(#{1,6})[ \t]+/;
 const BULLET = /^([ \t]*)[-*+][ \t]+/;
 const ORDERED = /^[ \t]*\d+\.[ \t]+/;
 const RULE = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
+/** URL だけの行（<…> で囲んだ形も）。公開側の markup/syntax.ts の linkCards に合わせた近似 */
+const URL_ONLY = /^<?(https?:\/\/[^\s<>]+?)>?[ \t]*$/;
+const QUOTES = /^(?:[ \t]*>[ \t]?)*/;
+
+/** 引用の深さと、引用の印を除いた残り */
+function unquote(text: string): { depth: number; rest: string } {
+	const prefix = QUOTES.exec(text)![0];
+	return { depth: prefix.split('>').length - 1, rest: text.slice(prefix.length) };
+}
+
+/** 段落を始める行（見出し・箇条書き・区切り線） */
+function startsBlock(rest: string): boolean {
+	return HEADING.test(rest) || BULLET.test(rest) || ORDERED.test(rest) || RULE.test(rest);
+}
+
+/**
+ * URL だけの行が、それだけで 1 つの段落になっているか（公開側では、その段落だけがリンクカードになる）。
+ * 上か下の行と同じ段落につながっていれば（X のポストの引用の途中など）カードにしない。
+ */
+function standalone(doc: Text, codes: Uint8Array, n: number): boolean {
+	const self = unquote(doc.line(n).text);
+	const joins = (m: number, below: boolean): boolean => {
+		if (m < 1 || m > doc.lines || codes[m] !== 0) return false;
+		const other = unquote(doc.line(m).text);
+		if (!other.rest.trim() || RULE.test(other.rest) || FENCE.test(other.rest)) return false;
+		if (below) return !startsBlock(other.rest) && other.depth <= self.depth;
+		return !startsBlock(self.rest) && !HEADING.test(other.rest) && other.depth >= self.depth;
+	};
+	return !joins(n - 1, false) && !joins(n + 1, true);
+}
 
 /** 各行がコードブロックの中か（フェンス行 = 1、中身 = 2）。文書が変わったときだけ作り直す */
 function codeLines(doc: Text): Uint8Array {
@@ -158,6 +244,11 @@ function codeLines(doc: Text): Uint8Array {
 type Ctx = {
 	out: Range<Decoration>[];
 	existing: Set<string>;
+	cards: Map<string, LinkCard | null>;
+	/** 中身をまだ知らないリンクカードの URL（あとでまとめて聞く） */
+	wanted: Set<string>;
+	/** この行がそれだけで 1 つの段落か */
+	standalone: () => boolean;
 	active: boolean;
 };
 
@@ -255,13 +346,27 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 		}
 	}
 
+	// URL だけの行はリンクカード（見出しの中は除く）
+	const urlOnly = heading ? null : URL_ONLY.exec(text.slice(pos));
+	if (urlOnly && !ctx.active && ctx.standalone()) {
+		const card = ctx.cards.get(urlOnly[1]);
+		if (card) {
+			out.push(
+				Decoration.replace({ widget: new CardWidget(card) }).range(from + pos, from + text.length)
+			);
+			return;
+		}
+		if (card === undefined) ctx.wanted.add(urlOnly[1]);
+	}
+
 	decorateInline(ctx, text.slice(pos), from + pos);
 }
 
-function build(view: EditorView, codes: Uint8Array): DecorationSet {
+function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): DecorationSet {
 	const { state } = view;
 	const { doc } = state;
 	const existing = state.field(existingField);
+	const cards = state.field(cardsField);
 
 	// カーソル（選択範囲）のある行。フォーカスがなければ全行を表示どおりに描く
 	const active = new Set<number>();
@@ -279,7 +384,15 @@ function build(view: EditorView, codes: Uint8Array): DecorationSet {
 			const line = doc.lineAt(pos);
 			if (line.number > lastLine) {
 				lastLine = line.number;
-				const ctx = { out, existing, active: active.has(line.number) };
+				const n = line.number;
+				const ctx = {
+					out,
+					existing,
+					cards,
+					wanted,
+					active: active.has(n),
+					standalone: () => standalone(doc, codes, n)
+				};
 				decorateLine(ctx, line.from, line.text, codes[line.number]);
 			}
 			pos = line.to + 1;
@@ -293,16 +406,31 @@ function build(view: EditorView, codes: Uint8Array): DecorationSet {
 export type LiveOptions = {
 	/** リンクをクリックしたとき（外部 URL か Cmd/Ctrl+クリックなら newTab） */
 	navigate: (href: string, newTab: boolean) => void;
+	/** リンクカードの中身を知りたい URL（分かったら setCards で渡す） */
+	loadCards?: (urls: string[]) => void;
 };
 
-export function livePreview({ navigate }: LiveOptions) {
+export function livePreview({ navigate, loadCards }: LiveOptions) {
 	const plugin = ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
 			codes: Uint8Array;
+			/** 聞いたことのある URL（同じものを何度も聞かない） */
+			asked = new Set<string>();
 			constructor(view: EditorView) {
 				this.codes = codeLines(view.state.doc);
-				this.decorations = build(view, this.codes);
+				this.decorations = this.build(view);
+			}
+			build(view: EditorView): DecorationSet {
+				const wanted = new Set<string>();
+				const decorations = build(view, this.codes, wanted);
+				const fresh = [...wanted].filter((u) => !this.asked.has(u));
+				if (fresh.length > 0 && loadCards) {
+					for (const u of fresh) this.asked.add(u);
+					// 更新の途中で dispatch できないので、あとで
+					queueMicrotask(() => loadCards(fresh));
+				}
+				return decorations;
 			}
 			update(u: ViewUpdate) {
 				if (u.docChanged) this.codes = codeLines(u.state.doc);
@@ -312,7 +440,7 @@ export function livePreview({ navigate }: LiveOptions) {
 					return;
 				}
 				const existingChanged = u.transactions.some((tr) =>
-					tr.effects.some((e) => e.is(setExisting))
+					tr.effects.some((e) => e.is(setExisting) || e.is(setCards))
 				);
 				if (
 					u.docChanged ||
@@ -321,7 +449,7 @@ export function livePreview({ navigate }: LiveOptions) {
 					u.focusChanged ||
 					existingChanged
 				) {
-					this.decorations = build(u.view, this.codes);
+					this.decorations = this.build(u.view);
 				}
 			}
 		},
@@ -340,5 +468,5 @@ export function livePreview({ navigate }: LiveOptions) {
 		}
 	});
 
-	return [existingField, plugin, clicks];
+	return [existingField, cardsField, plugin, clicks];
 }

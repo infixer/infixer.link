@@ -11,9 +11,13 @@
 	} from '@codemirror/view';
 	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
-	import { existingField, linkKeys, livePreview, setExisting } from '../editor/live.ts';
+	import { existingField, linkKeys, livePreview, setCards, setExisting } from '../editor/live.ts';
 	import { renameLinks } from '../markup/rename.ts';
 	import { linkWrap } from '../editor/link-wrap.ts';
+	import { contentName, prepareImage } from '../editor/image.ts';
+	import { pasteHandlers } from '../editor/paste.ts';
+	import type { LinkCard } from '../unfurl.ts';
+	import type { XPost } from '../x-post.ts';
 
 	type Props = {
 		title: string;
@@ -47,6 +51,15 @@
 	type Status = 'saved' | 'dirty' | 'saving' | 'conflict' | 'error';
 	let status: Status = $state('saved');
 	let conflict: { body: string; rev: string } | null = $state(null);
+	/** 画像を送れなかったときなどの一時的なお知らせ */
+	let notice: string | null = $state(null);
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function showNotice(message: string) {
+		notice = message;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = null), 6000);
+	}
 
 	let host: HTMLDivElement;
 	let view: EditorView | undefined;
@@ -197,6 +210,65 @@
 		status = 'saved';
 	}
 
+	// ---- リンクカード（URL だけの行）の中身。まとめて聞き、まだ取れていない分はあとでもう一度 ----
+
+	// 描画に使わない（保存の状態と同じく $state にしない）
+	// oxlint-disable-next-line svelte/prefer-svelte-reactivity -- 描画に使わない
+	const cardQueue = new Set<string>();
+	// oxlint-disable-next-line svelte/prefer-svelte-reactivity -- 描画に使わない
+	const cardTries = new Map<string, number>();
+	let cardTimer: ReturnType<typeof setTimeout> | undefined;
+	const MAX_CARD_TRIES = 4;
+
+	function loadCards(urls: string[], delay = 300) {
+		for (const u of urls) {
+			const tries = cardTries.get(u) ?? 0;
+			if (tries >= MAX_CARD_TRIES) continue;
+			cardTries.set(u, tries + 1);
+			cardQueue.add(u);
+		}
+		clearTimeout(cardTimer);
+		if (cardQueue.size > 0) cardTimer = setTimeout(flushCards, delay);
+	}
+
+	async function flushCards() {
+		const urls = [...cardQueue].slice(0, 30);
+		for (const u of urls) cardQueue.delete(u);
+		const res = await fetch('/api/cards', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ urls })
+		}).catch(() => null);
+		const cards = res?.ok
+			? ((await res.json()) as { cards: Record<string, LinkCard | null> }).cards
+			: {};
+		view?.dispatch({ effects: setCards.of(new Map(Object.entries(cards))) });
+		// 1 回で取りに行ける数には上限があるので、残りは続けて聞く
+		loadCards(
+			urls.filter((u) => !(u in cards)),
+			1000
+		);
+		if (cardQueue.size > 0) loadCards([], 1000);
+	}
+
+	// ---- 貼り付け ----
+
+	async function uploadImage(file: File): Promise<string> {
+		const image = await prepareImage(file);
+		const res = await fetch(`/api/files?name=${await contentName(image)}`, {
+			method: 'PUT',
+			headers: { 'content-type': image.blob.type },
+			body: image.blob
+		});
+		if (!res.ok) throw new Error(`画像を送れませんでした（${res.status}）`);
+		return ((await res.json()) as { path: string }).path;
+	}
+
+	async function fetchXPost(url: string): Promise<XPost | null> {
+		const res = await fetch(`/api/x?url=${encodeURIComponent(url)}`);
+		return res.ok ? ((await res.json()) as { post: XPost }).post : null;
+	}
+
 	/** [[ で既存タイトルを補完 */
 	async function completeTitles(ctx: CompletionContext) {
 		const match = ctx.matchBefore(/\[\[[^\]\n]*$/);
@@ -285,8 +357,9 @@
 					history(),
 					drawSelection({ cursorBlinkRate: 1000 }),
 					highlightActiveLine(),
-					livePreview({ navigate }),
+					livePreview({ navigate, loadCards }),
 					linkWrap(),
+					pasteHandlers({ uploadImage, fetchXPost, onError: showNotice }),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
 						{
@@ -326,6 +399,8 @@
 		window.addEventListener('pagehide', flush);
 		return () => {
 			clearTimeout(ogTimer);
+			clearTimeout(cardTimer);
+			clearTimeout(noticeTimer);
 			window.removeEventListener('pagehide', flush);
 			flush();
 			editor.destroy();
@@ -344,6 +419,7 @@
 
 <div class="editor" bind:this={host}></div>
 <p class="status" data-status={status} aria-live="polite">{labels[status]}</p>
+{#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
 {#if conflict}
 	<div class="conflict" role="alert">
@@ -409,7 +485,30 @@
 		color: var(--color-muted);
 	}
 
+	/* ---- 貼り付けた画像・ポストを待っている間 ---- */
+	.editor :global(.cm-pending) {
+		margin-inline: var(--space-1);
+		padding: 0 var(--space-2);
+		font-size: var(--text-sm);
+		color: var(--color-muted);
+		background: var(--color-surface);
+		border-radius: var(--radius);
+	}
+
+	.notice {
+		font-size: var(--text-sm);
+		color: var(--color-danger);
+	}
+
 	/* ---- ライブプレビュー ---- */
+	/* 行の中に置くので inline。箇条書きの点の横に並ぶように */
+	.editor :global(.cm-live-card) {
+		display: inline-flex;
+		inline-size: min(36rem, calc(100% - 2em));
+		margin-block: var(--space-1);
+		vertical-align: top;
+		cursor: text;
+	}
 	.editor :global(.cm-live-marker) {
 		color: var(--color-muted);
 	}

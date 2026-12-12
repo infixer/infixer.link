@@ -4,7 +4,8 @@
  * - links テーブルやカードなどは extractLinks() から作る派生データ（再生成可能）
  * 記法を変えたくなったら、ここを差し替えて「全ページ変換スクリプト + 派生データ再生成」を流す。
  */
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type Token } from 'markdown-it';
+import type { LinkCard } from '../unfurl.ts';
 import { normalizeTitle, titleKey, titleToPath } from '../title.ts';
 import { syntaxPlugin } from './syntax.ts';
 
@@ -15,6 +16,8 @@ export type RenderOptions = {
 	exists?: (key: string) => boolean;
 	/** 画像の URL を差し替える（/files/… を R2 の公開ドメインに） */
 	media?: (src: string) => string;
+	/** URL だけの行のリンクカードの中身。無ければ普通のリンクで出す */
+	cards?: (url: string) => LinkCard | undefined;
 };
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -25,7 +28,28 @@ md.use(syntaxPlugin, {
 });
 
 export function renderHtml(source: string, options: RenderOptions = {}): string {
-	return md.render(source, options);
+	return renderTokens(parseSource(source), options);
+}
+
+/** 解析だけ（カードの URL を拾ってから描くとき、解析を 1 回で済ませる） */
+export function parseSource(source: string): Token[] {
+	return md.parse(source, {});
+}
+
+export function renderTokens(tokens: Token[], options: RenderOptions = {}): string {
+	return md.renderer.render(tokens, md.options, options);
+}
+
+/** リンクカードにする URL（URL だけの行）。重複なし */
+export function cardUrls(tokens: Token[]): string[] {
+	const urls = new Set<string>();
+	for (const t of tokens) if (t.type === 'link_card') urls.add((t.meta as { url: string }).url);
+	return [...urls];
+}
+
+/** 書かれたままの URL を、カードを引くときのキー（markdown-it が整えた形）にする */
+export function cardKey(url: string): string {
+	return cardUrls(parseSource(url.trim()))[0] ?? url.trim();
 }
 
 /** 本文中のページリンク（[[...]] と #タグ）を重複なしで返す。コード内は対象外 */

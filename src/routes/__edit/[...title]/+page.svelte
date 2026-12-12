@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import Editor from '#lib/components/Editor.svelte';
+	import OnThisDay from '#lib/components/OnThisDay.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
 	import TitleField from '#lib/components/TitleField.svelte';
 	import { SITE_NAME } from '#lib/config.ts';
@@ -105,5 +106,6 @@
 		{/key}
 	</article>
 
+	{#if data.daily}<OnThisDay days={data.daily.past} />{/if}
 	<RelatedLinks backlinks={data.backlinks} twoHop={data.twoHop} />
 </div>

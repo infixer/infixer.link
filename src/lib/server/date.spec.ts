@@ -6,6 +6,7 @@ import {
 	monthWeeks,
 	parseDateTitle,
 	parseYearMonth,
+	pastYearTitles,
 	shiftDateTitle,
 	weekdayIndex,
 	yearMonthPath
@@ -21,6 +22,15 @@ describe('日付ページのタイトル', () => {
 		expect(shiftDateTitle('2026/03/01', -1)).toBe('2026/02/28');
 		expect(shiftDateTitle('2028/03/01', -1)).toBe('2028/02/29');
 		expect(shiftDateTitle('2026/12/31', 1)).toBe('2027/01/01');
+	});
+	it('n年前の今日（うるう日はその年に無ければ飛ばす）', () => {
+		expect(pastYearTitles('2026/12/12', 3)).toEqual([
+			{ title: '2025/12/12', yearsAgo: 1 },
+			{ title: '2024/12/12', yearsAgo: 2 },
+			{ title: '2023/12/12', yearsAgo: 3 }
+		]);
+		expect(pastYearTitles('2028/02/29', 4).map((p) => p.title)).toEqual(['2024/02/29']);
+		expect(pastYearTitles('メモ', 3)).toEqual([]);
 	});
 	it('JST で日付が変わる', () => {
 		// 2026-12-10T15:00Z = JST 12/11 00:00

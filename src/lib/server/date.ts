@@ -47,6 +47,31 @@ export function shiftDateTitle(title: string, days: number): string | null {
 	return date ? dateTitle(date.add({ days })) : null;
 }
 
+/**
+ * 「n年前の今日」：同じ月日の、前の年からさかのぼった日付ページのタイトル（新しい順）。
+ * その年に無い日（うるう年でない 2/29）は飛ばす
+ */
+export function pastYearTitles(
+	title: string,
+	years: number
+): { title: string; yearsAgo: number }[] {
+	const date = parseDateTitle(title);
+	if (!date) return [];
+	const out: { title: string; yearsAgo: number }[] = [];
+	for (let n = 1; n <= years; n++) {
+		try {
+			const past = T.PlainDate.from(
+				{ year: date.year - n, month: date.month, day: date.day },
+				{ overflow: 'reject' }
+			);
+			out.push({ title: dateTitle(past), yearsAgo: n });
+		} catch {
+			// その年には無い日
+		}
+	}
+	return out;
+}
+
 // ---- いま・時刻 ----
 
 export function today(): PlainDate {

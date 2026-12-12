@@ -1,12 +1,17 @@
 /** 画面に渡すデータの型（サーバーで作って、クライアントでは表示するだけ） */
 
 export type Card = {
+	/** タイトルの上に小さく出す（「1年前」など） */
+	label?: string;
 	title: string;
 	excerpt: string;
 	image: string | null;
 	/** 更新日（2026/12/11） */
 	date: string;
 };
+
+/** 「n年前の今日」 */
+export type PastDay = Card & { yearsAgo: number };
 
 export type TwoHopGroup = {
 	via: { title: string; exists: boolean };

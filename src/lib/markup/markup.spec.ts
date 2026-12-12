@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractLinks, renderHtml } from './index.ts';
+import { cardKey, cardUrls, extractLinks, parseSource, renderHtml } from './index.ts';
 
 describe('extractLinks', () => {
 	it('[[ ]] と #タグ を重複なしで拾う', () => {
@@ -41,5 +41,60 @@ describe('renderHtml', () => {
 
 	it('外部リンクに rel が付く', () => {
 		expect(renderHtml('https://example.com')).toContain('rel="noopener noreferrer"');
+	});
+});
+
+describe('リンクカード', () => {
+	const card = {
+		url: 'https://example.com/a',
+		title: '記事のタイトル',
+		description: '説明',
+		image: 'https://example.com/og.png',
+		site: 'Example'
+	};
+	const cards = (url: string) => (url === card.url ? card : undefined);
+
+	it('URL だけの行はカードになる（リストの項目も）', () => {
+		const html = renderHtml('https://example.com/a\n\n- https://example.com/a\n  - 感想', {
+			cards
+		});
+		expect(html.match(/class="link-card"/g)).toHaveLength(2);
+		expect(html).toContain('<span class="link-card-title">記事のタイトル</span>');
+		expect(html).not.toContain('<p><a class="link-card"');
+	});
+
+	it('文の中の URL や、中身が無い URL は普通のリンク', () => {
+		const html = renderHtml('見た https://example.com/a\n\nhttps://example.com/b', { cards });
+		expect(html).not.toContain('link-card');
+		expect(html).toContain('<p><a href="https://example.com/b" rel="noopener noreferrer">');
+	});
+
+	it('カードにする URL を拾える（<…> の形も）', () => {
+		const tokens = parseSource(
+			'https://example.com/a\n\n<https://example.com/b>\n\n文 https://x.y/z'
+		);
+		expect(cardUrls(tokens)).toEqual(['https://example.com/a', 'https://example.com/b']);
+	});
+
+	it('日本語を含む URL もカードのキーがそろう', () => {
+		const url = 'https://ja.wikipedia.org/wiki/ヘラクレイトス';
+		expect(cardKey(url)).toBe(cardUrls(parseSource(`- ${url}`))[0]);
+	});
+});
+
+describe('X のポスト', () => {
+	it('[@handle](ポストの URL): で始まる引用はカードになる', () => {
+		const html = renderHtml(
+			'> [@ymrl](https://x.com/ymrl/status/1968818407362429243): 1 行目\n> 2 行目'
+		);
+		expect(html).toContain('<blockquote class="x-post">');
+		expect(html).toContain('class="x-post-author"');
+		expect(html).toContain('>@ymrl</a><br>');
+		expect(html).toContain('1 行目<br>');
+		expect(html).not.toContain(': 1 行目');
+	});
+
+	it('ふつうの引用はそのまま', () => {
+		expect(renderHtml('> [@a](https://example.com): x')).toContain('<blockquote>');
 	});
 });
