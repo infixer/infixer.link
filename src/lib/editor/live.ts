@@ -164,10 +164,13 @@ const marker = Decoration.mark({ class: 'cm-live-marker' });
 const lineClass = (cls: string) => Decoration.line({ class: cls });
 const lineDeco = {
 	h: [1, 2, 3, 4, 5, 6].map((n) => lineClass(`cm-live-h cm-live-h${n}`)),
-	quote: lineClass('cm-live-quote'),
+	/** 行頭の引用（[0] は 1 段、[1] は入れ子） */
+	quote: [lineClass('cm-live-quote'), lineClass('cm-live-quote cm-live-quote-nested')],
 	fence: lineClass('cm-live-fence'),
 	code: lineClass('cm-live-codeblock')
 };
+/** 箇条書きの中・字下げした行の引用（行の途中から始まるので、行ではなく文字に飾りを付ける） */
+const inlineQuote = Decoration.mark({ class: 'cm-live-quote-inline' });
 
 const mark = (cls: string, href?: string) =>
 	Decoration.mark(href ? { class: cls, attributes: { 'data-href': href } } : { class: cls });
@@ -192,7 +195,8 @@ const INLINE = new RegExp(
 );
 
 const FENCE = /^[ \t]{0,3}(```|~~~)/;
-const QUOTE = /^[ \t]*>[ \t]?/;
+/** 引用の印（入れ子の >> や > > もまとめて）。前の字下げは [1] */
+const QUOTE = /^([ \t]*)((?:>[ \t]?)+)/;
 const HEADING = /^(#{1,6})[ \t]+/;
 const BULLET = /^([ \t]*)[-*+][ \t]+/;
 const ORDERED = /^[ \t]*\d+\.[ \t]+/;
@@ -338,6 +342,19 @@ export function findPageLink(doc: Text, key: string): { from: number; to: number
 	return null;
 }
 
+function quoteText(ctx: Ctx, from: number, to: number) {
+	if (from < to) ctx.out.push(inlineQuote.range(from, to));
+}
+
+/** 箇条書きの記号のあとの引用（- > …）。印を隠して中身に飾りを付け、印の長さを返す */
+function listQuote(ctx: Ctx, text: string, pos: number, from: number): number {
+	const quote = QUOTE.exec(text.slice(pos));
+	if (!quote || quote[1]) return 0;
+	symbol(ctx, from + pos, from + pos + quote[0].length);
+	quoteText(ctx, from + pos + quote[0].length, from + text.length);
+	return quote[0].length;
+}
+
 function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 	const { out } = ctx;
 	if (code !== 0) {
@@ -353,8 +370,11 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 	let pos = 0;
 	const quote = QUOTE.exec(text);
 	if (quote) {
-		out.push(lineDeco.quote.range(from));
-		symbol(ctx, from + quote.index, from + quote[0].length);
+		const nested = quote[2].split('>').length > 2;
+		// 字下げした引用（箇条書きの項目の続き）は字下げを残し、文字に飾りを付ける
+		if (quote[1]) quoteText(ctx, from + quote[0].length, from + text.length);
+		else out.push(lineDeco.quote[nested ? 1 : 0].range(from));
+		symbol(ctx, from + quote[1].length, from + quote[0].length);
 		pos = quote[0].length;
 	}
 
@@ -369,11 +389,13 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 		const at = from + pos + list[1].length;
 		out.push((ctx.active ? marker : bullet).range(at, at + 1));
 		pos += list[0].length;
+		pos += listQuote(ctx, text, pos, from);
 	} else {
 		const ordered = ORDERED.exec(rest);
 		if (ordered) {
 			out.push(marker.range(from + pos, from + pos + ordered[0].length));
 			pos += ordered[0].length;
+			pos += listQuote(ctx, text, pos, from);
 		}
 	}
 

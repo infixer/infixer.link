@@ -556,11 +556,32 @@
 		font-size: var(--text-lg);
 	}
 
+	/* 引用（公開側の blockquote と同じ見え方。続く行は色と線がつながって 1 つのかたまりに見える） */
 	.editor :global(.cm-live-quote) {
 		color: var(--color-muted);
-		border-inline-start: 3px solid var(--color-border);
+		background: var(--color-quote-bg);
+		border-inline-start: 3px solid var(--color-quote-bar);
 		border-radius: 0;
 		padding-inline-start: var(--space-3);
+	}
+
+	/* 入れ子（>>）は内側にもう 1 本線を引く */
+	.editor :global(.cm-live-quote-nested) {
+		padding-inline-start: calc(var(--space-3) * 2 + 3px);
+		background-image: linear-gradient(var(--color-quote-bar) 0 0);
+		background-position: var(--space-3) 0;
+		background-size: 3px 100%;
+		background-repeat: no-repeat;
+	}
+
+	/* 箇条書きの中の引用（- > …）は行の途中から始まるので、文字に同じ飾りを付ける（折り返した行にも線を出す） */
+	.editor :global(.cm-live-quote-inline) {
+		padding: 0.1em var(--space-2);
+		color: var(--color-muted);
+		background: var(--color-quote-bg);
+		border-inline-start: 3px solid var(--color-quote-bar);
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
 	}
 
 	.editor :global(.cm-live-fence),

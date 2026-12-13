@@ -54,6 +54,9 @@
 		--color-selection: light-dark(#b4d0ff, #3b5f9e);
 		--color-active-line: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 3%));
 		--color-code-bg: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 5%));
+		/* 引用：うっすら敷いた色と、左のはっきりした線（線は背景と 3:1 以上） */
+		--color-quote-bg: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 5%));
+		--color-quote-bar: var(--color-border-strong);
 
 		/* カレンダー：日曜は赤、土曜は青 */
 		--color-sunday: light-dark(#c4314b, #ff8fa6);
@@ -274,10 +277,28 @@
 		margin-block: 0;
 	}
 
+	/* 引用（エディタの .cm-live-quote と同じ見え方） */
 	.prose :where(blockquote) {
-		padding-inline-start: var(--space-3);
-		border-inline-start: 3px solid var(--color-border);
+		padding: var(--space-2) var(--space-3);
 		color: var(--color-muted);
+		background: var(--color-quote-bg);
+		border-inline-start: 3px solid var(--color-quote-bar);
+		border-radius: 0 var(--radius) var(--radius) 0;
+	}
+
+	.prose :where(blockquote > * + *) {
+		margin-block-start: var(--space-2);
+	}
+
+	/* 入れ子の引用は線だけ（色を重ねると濃くなりすぎる） */
+	.prose :where(blockquote blockquote) {
+		padding-block: 0;
+		background: none;
+	}
+
+	/* 箇条書きの中の引用（- > …）は、上下の項目と詰まりすぎないよう少しだけ離す */
+	.prose :where(li > blockquote) {
+		margin-block: var(--space-1);
 	}
 
 	.prose :where(code) {
