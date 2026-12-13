@@ -1,17 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Card } from '../cards.ts';
-	import { titleToPath } from '../title.ts';
+	import { linkHref, titleToPath } from '../title.ts';
 
 	type Props = {
 		cards: Card[];
+		/** カードの飛び先を、各ページの中でこのキーのページへリンクしている箇所にする（被リンク・2-hop） */
+		anchor?: string;
 		/** 先頭に置く要素（「新しいページ」カードなど） */
 		first?: Snippet;
 		/** ピン留めのボタンを出す（編集側のトップ）。押すと、ピン留めする・外す */
 		// oxlint-disable-next-line eslint/no-unused-vars -- 型の中の引数名
 		onpin?: (title: string, pinned: boolean) => Promise<void>;
 	};
-	let { cards, first, onpin }: Props = $props();
+	let { cards, anchor, first, onpin }: Props = $props();
 
 	/** 送っている最中のカード（二度押しを防ぐ） */
 	let busy: string | null = $state(null);
@@ -38,7 +40,11 @@
 	{#if first}<li>{@render first()}</li>{/if}
 	{#each cards as card (card.title)}
 		<li>
-			<a class="card" class:pinned={card.pinned} href={titleToPath(card.title)}>
+			<a
+				class="card"
+				class:pinned={card.pinned}
+				href={anchor ? linkHref(card.title, anchor) : titleToPath(card.title)}
+			>
 				{#if card.pinned}
 					<span class="label pinned-label">{@render pinIcon()}ピン留め</span>
 				{:else if card.label}

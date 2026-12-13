@@ -1,15 +1,21 @@
 <script lang="ts">
 	import type { Card, TwoHopGroup } from '../cards.ts';
-	import { titleToPath } from '../title.ts';
+	import { titleKey, titleToPath } from '../title.ts';
 	import CardGrid from './CardGrid.svelte';
 
-	let { backlinks, twoHop }: { backlinks: Card[]; twoHop: TwoHopGroup[] } = $props();
+	type Props = {
+		/** いま開いているページ（被リンクのカードは、各ページの中でここへリンクしている箇所へ飛ぶ） */
+		title: string;
+		backlinks: Card[];
+		twoHop: TwoHopGroup[];
+	};
+	let { title, backlinks, twoHop }: Props = $props();
 </script>
 
 {#if backlinks.length > 0}
 	<section aria-labelledby="backlinks-heading">
 		<h2 id="backlinks-heading">このページへのリンク</h2>
-		<CardGrid cards={backlinks} />
+		<CardGrid cards={backlinks} anchor={titleKey(title)} />
 	</section>
 {/if}
 
@@ -21,7 +27,8 @@
 			</a>
 			<span class="hint">を経由</span>
 		</h2>
-		<CardGrid cards={group.pages} />
+		<!-- 経由するページへリンクしている箇所へ飛ぶ -->
+		<CardGrid cards={group.pages} anchor={titleKey(group.via.title)} />
 	</section>
 {/each}
 

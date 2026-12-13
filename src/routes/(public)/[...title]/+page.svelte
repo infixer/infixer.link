@@ -35,7 +35,7 @@
 	</article>
 
 	{#if data.daily}<OnThisDay days={data.daily.past} />{/if}
-	<RelatedLinks backlinks={data.backlinks} twoHop={data.twoHop} />
+	<RelatedLinks title={data.title} backlinks={data.backlinks} twoHop={data.twoHop} />
 </div>
 
 <style>

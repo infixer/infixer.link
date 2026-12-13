@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { pathToTitle, titleKey, titleToPath } from './title.ts';
+import { anchorKey, linkAnchor, linkHref, pathToTitle, titleKey, titleToPath } from './title.ts';
 
 describe('titleKey', () => {
 	it('大文字小文字・空白と _ を同一視する', () => {
 		expect(titleKey(' Hello_World ')).toBe(titleKey('hello  world'));
+	});
+});
+
+describe('linkAnchor / linkHref / anchorKey', () => {
+	it('id は空白を _ にしたキー、飛び先はリンク元のパス + #id', () => {
+		expect(linkAnchor('new song')).toBe('ref-new_song');
+		expect(linkHref('2026/12/14', 'new song')).toBe('/2026/12/14#ref-new_song');
+		expect(linkHref('メモ', '牛乳')).toBe(`/%E3%83%A1%E3%83%A2#${encodeURIComponent('ref-牛乳')}`);
+	});
+	it('ハッシュからキーに戻せる（エンコードされていてもいなくても）', () => {
+		expect(anchorKey('#ref-new_song')).toBe('new song');
+		expect(anchorKey(`#${encodeURIComponent('ref-牛乳 100%')}`)).toBe('牛乳 100%');
+		expect(anchorKey('#ref-牛乳')).toBe('牛乳');
+		expect(anchorKey(new URL(`https://x.test${linkHref('a', 'c# 入門')}`).hash)).toBe('c# 入門');
+	});
+	it('ref- の形でなければ null', () => {
+		expect(anchorKey('')).toBeNull();
+		expect(anchorKey('#backlinks-heading')).toBeNull();
+		expect(anchorKey('#ref-')).toBeNull();
+		expect(anchorKey('#ref-%E3')).toBeNull();
 	});
 });
 

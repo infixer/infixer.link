@@ -1,12 +1,14 @@
 <script lang="ts">
+	import { browser } from '$app/env';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import Editor from '#lib/components/Editor.svelte';
 	import OnThisDay from '#lib/components/OnThisDay.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
 	import TitleField from '#lib/components/TitleField.svelte';
 	import { SITE_NAME } from '#lib/config.ts';
-	import { titleKey, titleProblem, titleToPath } from '#lib/title.ts';
+	import { anchorKey, titleKey, titleProblem, titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -101,11 +103,12 @@
 				existing={data.existing}
 				og={data.og}
 				autofocus={!data.exists || data.daily ? 'end' : false}
+				reveal={browser ? anchorKey(page.url.hash) : null}
 				onlinkschange={invalidateAll}
 			/>
 		{/key}
 	</article>
 
 	{#if data.daily}<OnThisDay days={data.daily.past} />{/if}
-	<RelatedLinks backlinks={data.backlinks} twoHop={data.twoHop} />
+	<RelatedLinks title={data.title} backlinks={data.backlinks} twoHop={data.twoHop} />
 </div>

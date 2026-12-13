@@ -311,6 +311,33 @@ function decorateInline(ctx: Ctx, text: string, base: number) {
 	}
 }
 
+/**
+ * 本文で key のページへ最初にリンクしている箇所（見えている文字の範囲。[[タイトル|表示名]] なら表示名）。
+ * 被リンクから飛んできたときに使う。公開側の id（markup/syntax.ts）と同じく、コードの中は数えない
+ */
+export function findPageLink(doc: Text, key: string): { from: number; to: number } | null {
+	const codes = codeLines(doc);
+	for (let n = 1; n <= doc.lines; n++) {
+		if (codes[n] !== 0) continue;
+		const line = doc.line(n);
+		for (const m of line.text.matchAll(INLINE)) {
+			const g = m.groups!;
+			const from = line.from + m.index;
+			const to = from + m[0].length;
+			if (g.wiki) {
+				const bar = g.inner.indexOf('|');
+				const title = (bar < 0 ? g.inner : g.inner.slice(0, bar)).trim();
+				if (title && titleKey(title) === key) {
+					return { from: bar < 0 ? from + 2 : from + 2 + bar + 1, to: to - 2 };
+				}
+			} else if (g.tag && titleKey(m[0].slice(1)) === key) {
+				return { from, to };
+			}
+		}
+	}
+	return null;
+}
+
 function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 	const { out } = ctx;
 	if (code !== 0) {

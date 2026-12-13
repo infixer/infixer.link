@@ -27,6 +27,33 @@ export function pathToTitle(rest: string): string {
 	return normalizeTitle(rest.replace(/_/g, ' '));
 }
 
+// ---- 被リンクから、リンク元の「リンクしている箇所」へ飛ぶ ----
+
+const ANCHOR_PREFIX = 'ref-';
+
+/** 本文中で、key のページへの最初のリンクに付ける id。キーの空白は `_` にする（id に空白は使えない） */
+export function linkAnchor(key: string): string {
+	return ANCHOR_PREFIX + key.replace(/ /g, '_');
+}
+
+/** fromTitle のページの、toKey のページへリンクしている箇所の URL（被リンク・2-hop のカードの飛び先） */
+export function linkHref(fromTitle: string, toKey: string): string {
+	return `${titleToPath(fromTitle)}#${encodeURIComponent(linkAnchor(toKey))}`;
+}
+
+/** URL のハッシュ（#ref-…）→ リンク先のキー。linkAnchor の形でなければ null */
+export function anchorKey(hash: string): string | null {
+	let id: string;
+	try {
+		id = decodeURIComponent(hash.replace(/^#/, ''));
+	} catch {
+		return null;
+	}
+	if (!id.startsWith(ANCHOR_PREFIX)) return null;
+	const key = id.slice(ANCHOR_PREFIX.length).replace(/_/g, ' ');
+	return key.trim() ? key : null;
+}
+
 // ---- 名前を付ける・変えるとき ----
 
 /**

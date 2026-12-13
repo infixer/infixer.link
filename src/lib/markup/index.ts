@@ -6,7 +6,7 @@
  */
 import MarkdownIt, { type Token } from 'markdown-it';
 import type { LinkCard } from '../unfurl.ts';
-import { normalizeTitle, titleKey, titleToPath } from '../title.ts';
+import { linkAnchor, normalizeTitle, titleKey, titleToPath } from '../title.ts';
 import { syntaxPlugin } from './syntax.ts';
 
 export type LinkRef = { key: string; title: string };
@@ -24,7 +24,8 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false });
 md.use(syntaxPlugin, {
 	href: (title: string) => titleToPath(title),
-	key: (title: string) => titleKey(title)
+	key: (title: string) => titleKey(title),
+	anchor: linkAnchor
 });
 
 export function renderHtml(source: string, options: RenderOptions = {}): string {
@@ -37,7 +38,7 @@ export function parseSource(source: string): Token[] {
 }
 
 export function renderTokens(tokens: Token[], options: RenderOptions = {}): string {
-	return md.renderer.render(tokens, md.options, options);
+	return md.renderer.render(tokens, md.options, { ...options, anchored: new Set<string>() });
 }
 
 /** リンクカードにする URL（URL だけの行）。重複なし */

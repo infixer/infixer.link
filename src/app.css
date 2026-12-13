@@ -342,6 +342,27 @@
 		color: var(--color-link-missing);
 	}
 
+	/*
+	 * 被リンクから飛んできたときのリンク（#ref-… の行き先。src/lib/markup/syntax.ts が id を付ける）。
+	 * 上に置いたヘッダーに隠れず、前後の文脈も見えるよう、画面の上から 3 分の 1 ほどの位置に送る
+	 */
+	.prose .page-link[id] {
+		scroll-margin-block: 33vh;
+	}
+
+	.prose .page-link:target {
+		background: var(--color-mark);
+		border-radius: 2px;
+		box-shadow: 0 0 0 3px var(--color-mark);
+	}
+
+	@media (forced-colors: active) {
+		.prose .page-link:target {
+			outline: 2px solid Highlight;
+			outline-offset: 2px;
+		}
+	}
+
 	/* ---- リンクカード（URL だけの行）。エディタのライブプレビューでも同じクラスを使う ---- */
 	.link-card {
 		display: flex;

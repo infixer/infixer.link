@@ -15,6 +15,7 @@
 	import { renameLinks } from '../markup/rename.ts';
 	import { linkWrap } from '../editor/link-wrap.ts';
 	import { listIndent } from '../editor/list-indent.ts';
+	import { linkReveal, revealLink } from '../editor/reveal.ts';
 	import { contentName, prepareImage } from '../editor/image.ts';
 	import { pasteHandlers } from '../editor/paste.ts';
 	import type { LinkCard } from '../unfurl.ts';
@@ -33,6 +34,11 @@
 		 * 'end' は末尾までスクロール、'quiet' はスクロールしない（カレンダーの下に置くとき）
 		 */
 		autofocus?: 'end' | 'quiet' | false;
+		/**
+		 * 被リンクから飛んできたとき、その先のページのキー。開いたときに、そのページへリンクしている箇所まで送る
+		 * （autofocus より優先）
+		 */
+		reveal?: string | null;
 		/** 保存が反映されたあと */
 		onsaved?: () => void;
 		/** 保存した本文のリンク先が変わったとき（関連ページを取り直す） */
@@ -45,6 +51,7 @@
 		existing,
 		og = true,
 		autofocus = false,
+		reveal = null,
 		onsaved,
 		onlinkschange
 	}: Props = $props();
@@ -361,6 +368,7 @@
 					livePreview({ navigate, loadCards }),
 					linkWrap(),
 					listIndent(),
+					linkReveal(),
 					pasteHandlers({ uploadImage, fetchXPost, onError: showNotice }),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
@@ -385,7 +393,8 @@
 		});
 		view = editor;
 
-		if (autofocus) {
+		const revealed = reveal !== null && revealLink(editor, reveal);
+		if (autofocus && !revealed) {
 			// すぐ書けるように末尾にカーソル
 			editor.dispatch({
 				selection: { anchor: editor.state.doc.length },
@@ -485,6 +494,20 @@
 
 	.editor :global(.cm-focused .cm-activeLine) {
 		background: var(--color-active-line);
+	}
+
+	/* 被リンクから飛んできたときのリンク（公開側の :target と同じ見え方。書きはじめると消える） */
+	.editor :global(.cm-reveal) {
+		background: var(--color-mark);
+		border-radius: 2px;
+		box-shadow: 0 0 0 3px var(--color-mark);
+	}
+
+	@media (forced-colors: active) {
+		.editor :global(.cm-reveal) {
+			outline: 2px solid Highlight;
+			outline-offset: 2px;
+		}
 	}
 
 	.editor :global(.cm-placeholder) {

@@ -6,7 +6,12 @@ import type { RenderOptions } from './index.ts';
 type Options = {
 	href: (title: string) => string;
 	key: (title: string) => string;
+	/** ページへの最初のリンクに付ける id（被リンクから飛んできたとき、その箇所まで送る） */
+	anchor: (key: string) => string;
 };
+
+/** 描くときの env。anchored は id を付け終えたリンク先のキー（同じ先へのリンクは最初の 1 つだけに付ける） */
+type RenderEnv = RenderOptions & { anchored?: Set<string> };
 
 type InlineRule = (state: StateInline, silent: boolean) => boolean;
 
@@ -147,9 +152,15 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	};
 
 	const pageLink = (title: string, text: string, env: unknown) => {
-		const exists = (env as RenderOptions | undefined)?.exists?.(options.key(title)) ?? true;
-		const cls = exists ? 'page-link' : 'page-link is-missing';
-		return `<a href="${escapeHtml(options.href(title))}" class="${cls}">${escapeHtml(text)}</a>`;
+		const { exists, anchored } = (env ?? {}) as RenderEnv;
+		const key = options.key(title);
+		const cls = (exists?.(key) ?? true) ? 'page-link' : 'page-link is-missing';
+		let id = '';
+		if (anchored && !anchored.has(key)) {
+			anchored.add(key);
+			id = ` id="${escapeHtml(options.anchor(key))}"`;
+		}
+		return `<a${id} href="${escapeHtml(options.href(title))}" class="${cls}">${escapeHtml(text)}</a>`;
 	};
 
 	type LinkMeta = { title: string; label?: string };

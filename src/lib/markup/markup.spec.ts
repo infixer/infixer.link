@@ -44,6 +44,22 @@ describe('renderHtml', () => {
 		expect(html).toContain('class="page-link is-missing">ない<');
 	});
 
+	it('同じページへのリンクは最初の 1 つにだけ id を付ける（被リンクから飛んでくる先）', () => {
+		const html = renderHtml(
+			'- [[New Song]] と #音楽\n  - [[new_song|もう一度]] #音楽\n\n`[[コード]]`'
+		);
+		expect(html.match(/id="ref-new_song"/g)).toHaveLength(1);
+		expect(html).toContain('<a id="ref-new_song" href="/New_Song" class="page-link">New Song</a>');
+		expect(html.match(/id="ref-音楽"/g)).toHaveLength(1);
+		expect(html).toContain('<a href="/new_song" class="page-link">もう一度</a>');
+		expect(html).not.toContain('ref-コード');
+	});
+
+	it('描くたびに数え直す', () => {
+		expect(renderHtml('[[A]]')).toContain('id="ref-a"');
+		expect(renderHtml('[[A]]')).toContain('id="ref-a"');
+	});
+
 	it('生の HTML はエスケープされる', () => {
 		expect(renderHtml('<script>alert(1)</script>')).not.toContain('<script>');
 	});
