@@ -78,6 +78,38 @@ async function insertImage(view: EditorView, file: File, pos: number, options: P
 	}
 }
 
+/** 項目の行（`- ` `1. ` など） */
+const ITEM = /^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)/;
+
+/**
+ * ポストの引用ブロック（block）で URL の行を置き換えるときに入れる文字と、その先頭からのカーソルの位置。
+ * prefix は URL の前（字下げと `- `）、next は次の行（最後の行なら null）。
+ * 引用のすぐ次の行に書いたものは Markdown では引用の続きになるので:
+ * - 箇条書きの中なら、次の行を同じ深さの新しい項目にして、そこから書けるようにする
+ *   （すぐ下がもう項目なら何も足さない。項目は引用の続きにならない）
+ * - それ以外は空行で区切る
+ */
+export function xPostReplacement(
+	block: string,
+	prefix: string,
+	next: string | null
+): { insert: string; cursor: number } {
+	const blank = next !== null && next.trim() === '';
+	if (/[-*+]/.test(prefix)) {
+		if (next !== null && ITEM.test(next)) return { insert: block, cursor: block.length };
+		if (next === null || blank) {
+			const insert = `${block}\n${prefix}`;
+			return { insert, cursor: insert.length };
+		}
+		return { insert: `${block}\n`, cursor: block.length };
+	}
+	if (next === null) {
+		const insert = `${block}\n\n`;
+		return { insert, cursor: insert.length };
+	}
+	return { insert: blank ? block : `${block}\n`, cursor: block.length };
+}
+
 /** URL だけの行なら、行ごと引用ブロックに置き換える（リストの中なら同じ字下げで） */
 async function expandXPost(view: EditorView, url: string, end: number, options: PasteOptions) {
 	const id = ++seq;
@@ -93,16 +125,13 @@ async function expandXPost(view: EditorView, url: string, end: number, options: 
 	const before = line.text.slice(0, start - line.from);
 	const after = line.text.slice(at - line.from);
 	if (!/^[ \t]*(?:[-*+][ \t]+)?$/.test(before) || after.trim() !== '') return;
-	// 引用のすぐ次の行に書いたものは、Markdown では引用の続きになる。空行で区切っておく
-	const block = xPostMarkdown(post, before);
-	const last = line.number === doc.lines;
-	const nextBlank = !last && doc.line(line.number + 1).text.trim() === '';
-	const insert = block + (last ? '\n\n' : nextBlank ? '' : '\n');
-	const cursor = view.state.selection.main;
-	const follow = cursor.empty && cursor.head === at;
+	const next = line.number === doc.lines ? null : doc.line(line.number + 1).text;
+	const { insert, cursor } = xPostReplacement(xPostMarkdown(post, before), before, next);
+	const selection = view.state.selection.main;
+	const follow = selection.empty && selection.head === at;
 	view.dispatch({
 		changes: { from: line.from, to: line.to, insert },
-		selection: follow ? { anchor: line.from + (last ? insert.length : block.length) } : undefined
+		selection: follow ? { anchor: line.from + cursor } : undefined
 	});
 }
 

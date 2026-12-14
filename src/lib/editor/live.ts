@@ -86,6 +86,18 @@ class RuleWidget extends WidgetType {
 	}
 }
 
+/** 箇条書きの中の引用で、隠した「> 」の代わりに置く隙間（線と文字の間をあける） */
+class QuoteGapWidget extends WidgetType {
+	eq() {
+		return true;
+	}
+	toDOM() {
+		const el = document.createElement('span');
+		el.className = 'cm-live-quote-gap';
+		return el;
+	}
+}
+
 class ImageWidget extends WidgetType {
 	constructor(
 		readonly src: string,
@@ -171,8 +183,28 @@ const lineDeco = {
 	fence: lineClass('cm-live-fence'),
 	code: lineClass('cm-live-codeblock')
 };
-/** 箇条書きの中・字下げした行の引用（行の途中から始まるので、行ではなく文字に飾りを付ける） */
-const inlineQuote = Decoration.mark({ class: 'cm-live-quote-inline' });
+
+/**
+ * 箇条書きの中の引用（- > … と、続きの字下げした > …）の行。
+ * 線の位置（項目の文字の始まり）を、線より前にある空白の数で CSS に渡す（--quote-at）。
+ * 項目の点は 1ch、空白は 1 つずつ数える（Editor.svelte の .cm-live-quote-list）
+ */
+const listQuoteLines = new Map<number, Decoration>();
+function listQuoteLine(spaces: number): Decoration {
+	let deco = listQuoteLines.get(spaces);
+	if (!deco) {
+		deco = Decoration.line({
+			class: 'cm-live-quote-list',
+			attributes: { style: `--quote-at: ${spaces}` }
+		});
+		listQuoteLines.set(spaces, deco);
+	}
+	return deco;
+}
+/** 線より前（字下げと項目の記号）。幅をそろえて、折り返した行と文字の位置を合わせる */
+const quoteLead = Decoration.mark({ class: 'cm-live-quote-lead', inclusiveStart: true });
+const quoteGap = Decoration.replace({ widget: new QuoteGapWidget() });
+const quoteMarker = Decoration.mark({ class: 'cm-live-marker cm-live-quote-mark' });
 
 const mark = (cls: string, href?: string) =>
 	Decoration.mark(href ? { class: cls, attributes: { 'data-href': href } } : { class: cls });
@@ -197,8 +229,6 @@ const INLINE = new RegExp(
 );
 
 const FENCE = /^[ \t]{0,3}(```|~~~)/;
-/** 引用の印（入れ子の >> や > > もまとめて）。前の字下げは [1] */
-const QUOTE = /^([ \t]*)((?:>[ \t]?)+)/;
 const HEADING = /^(#{1,6})[ \t]+/;
 const BULLET = /^([ \t]*)[-*+][ \t]+/;
 const ORDERED = /^[ \t]*\d+\.[ \t]+/;
@@ -206,11 +236,30 @@ const RULE = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,})$/;
 /** URL だけの行（<…> で囲んだ形も）。公開側の markup/syntax.ts の linkCards に合わせた近似 */
 const URL_ONLY = /^<?(https?:\/\/[^\s<>]+?)>?[ \t]*$/;
 const QUOTES = /^(?:[ \t]*>[ \t]?)*/;
+/**
+ * 箇条書きの中の引用の行。[1] は引用の印の前（項目の記号 `- ` まで。続きの行は字下げだけ）、[2] は引用の印。
+ * [1] が空なら行頭の引用
+ */
+const LIST_QUOTE = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)((?:>[ \t]?)+)/;
+/** 引用で始まる項目（- > …）の記号まで */
+const ITEM_QUOTE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?=>)/;
 
-/** 引用の深さと、引用の印を除いた残り */
-function unquote(text: string): { depth: number; rest: string } {
-	const prefix = QUOTES.exec(text)![0];
-	return { depth: prefix.split('>').length - 1, rest: text.slice(prefix.length) };
+/** 引用の深さと、引用の印を除いた残り。item は引用で始まる項目（- > …）の行か */
+function unquote(text: string): { depth: number; rest: string; item: boolean } {
+	const item = ITEM_QUOTE.exec(text)?.[0] ?? '';
+	const prefix = QUOTES.exec(text.slice(item.length))![0];
+	return {
+		depth: prefix.split('>').length - 1,
+		rest: text.slice(item.length + prefix.length),
+		item: item !== ''
+	};
+}
+
+/** 行頭の空白・記号が何文字ぶんの幅か（タブは 4 文字ごとの位置まで） */
+function columns(text: string): number {
+	let n = 0;
+	for (const ch of text) n = ch === '\t' ? n + 4 - (n % 4) : n + 1;
+	return n;
 }
 
 /** 段落を始める行（見出し・箇条書き・区切り線） */
@@ -221,15 +270,22 @@ function startsBlock(rest: string): boolean {
 /**
  * URL だけの行が、それだけで 1 つの段落になっているか（公開側では、その段落だけがリンクカードになる）。
  * 上か下の行と同じ段落につながっていれば（X のポストの引用の途中など）カードにしない。
+ * 箇条書きの中の引用（- > … と続きの字下げした > …）も、同じ深さの引用として続けて見る
  */
-function standalone(doc: Text, codes: Uint8Array, n: number): boolean {
+export function standalone(doc: Text, codes: Uint8Array, n: number): boolean {
 	const self = unquote(doc.line(n).text);
 	const joins = (m: number, below: boolean): boolean => {
 		if (m < 1 || m > doc.lines || codes[m] !== 0) return false;
 		const other = unquote(doc.line(m).text);
 		if (!other.rest.trim() || RULE.test(other.rest) || FENCE.test(other.rest)) return false;
-		if (below) return !startsBlock(other.rest) && other.depth <= self.depth;
-		return !startsBlock(self.rest) && !HEADING.test(other.rest) && other.depth >= self.depth;
+		// 項目の始まり（- > …）は、上とはつながらない新しい段落
+		if (below) return !other.item && !startsBlock(other.rest) && other.depth <= self.depth;
+		return (
+			!self.item &&
+			!startsBlock(self.rest) &&
+			!HEADING.test(other.rest) &&
+			other.depth >= self.depth
+		);
 	};
 	return !joins(n - 1, false) && !joins(n + 1, true);
 }
@@ -349,17 +405,26 @@ export function findPageLink(doc: Text, key: string): { from: number; to: number
 	return null;
 }
 
-function quoteText(ctx: Ctx, from: number, to: number) {
-	if (from < to) ctx.out.push(inlineQuote.range(from, to));
-}
-
-/** 箇条書きの記号のあとの引用（- > …）。印を隠して中身に飾りを付け、印の長さを返す */
-function listQuote(ctx: Ctx, text: string, pos: number, from: number): number {
-	const quote = QUOTE.exec(text.slice(pos));
-	if (!quote || quote[1]) return 0;
-	symbol(ctx, from + pos, from + pos + quote[0].length);
-	quoteText(ctx, from + pos + quote[0].length, from + text.length);
-	return quote[0].length;
+/**
+ * 箇条書きの中の引用の行（- > … と、続きの字下げした > …）。lead は引用の印の前、marks は引用の印。
+ * 行頭の引用と同じく行ごと線と背景のかたまりにし、項目の記号は点に、引用の印は隙間に置き換える。
+ * 印のあとの位置を返す
+ */
+function listQuote(ctx: Ctx, from: number, lead: string, marks: string): number {
+	const { out } = ctx;
+	out.push(listQuoteLine(Math.max(0, columns(lead) - 1)).range(from));
+	out.push(quoteLead.range(from, from + lead.length));
+	const item = BULLET.exec(lead);
+	const num = item ? null : /^([ \t]*)(\d+[.)])/.exec(lead);
+	if (item) {
+		const at = from + item[1].length;
+		out.push((ctx.active ? marker : bullet).range(at, at + 1));
+	} else if (num) {
+		out.push(marker.range(from + num[1].length, from + num[0].length));
+	}
+	const end = lead.length + marks.length;
+	out.push((ctx.active ? quoteMarker : quoteGap).range(from + lead.length, from + end));
+	return end;
 }
 
 function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
@@ -375,13 +440,13 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 	}
 
 	let pos = 0;
-	const quote = QUOTE.exec(text);
-	if (quote) {
+	const quote = LIST_QUOTE.exec(text);
+	if (quote?.[1]) {
+		pos = listQuote(ctx, from, quote[1], quote[2]);
+	} else if (quote) {
 		const nested = quote[2].split('>').length > 2;
-		// 字下げした引用（箇条書きの項目の続き）は字下げを残し、文字に飾りを付ける
-		if (quote[1]) quoteText(ctx, from + quote[0].length, from + text.length);
-		else out.push(lineDeco.quote[nested ? 1 : 0].range(from));
-		symbol(ctx, from + quote[1].length, from + quote[0].length);
+		out.push(lineDeco.quote[nested ? 1 : 0].range(from));
+		symbol(ctx, from, from + quote[0].length);
 		pos = quote[0].length;
 	}
 
@@ -396,13 +461,11 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 		const at = from + pos + list[1].length;
 		out.push((ctx.active ? marker : bullet).range(at, at + 1));
 		pos += list[0].length;
-		pos += listQuote(ctx, text, pos, from);
 	} else {
 		const ordered = ORDERED.exec(rest);
 		if (ordered) {
 			out.push(marker.range(from + pos, from + pos + ordered[0].length));
 			pos += ordered[0].length;
-			pos += listQuote(ctx, text, pos, from);
 		}
 	}
 

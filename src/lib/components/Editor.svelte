@@ -540,14 +540,57 @@
 		background-repeat: no-repeat;
 	}
 
-	/* 箇条書きの中の引用（- > …）は行の途中から始まるので、文字に同じ飾りを付ける（折り返した行にも線を出す） */
-	.editor :global(.cm-live-quote-inline) {
-		padding: 0.1em var(--space-2);
+	/*
+	 * 箇条書きの中の引用（- > … と、続きの字下げした > …）。
+	 * 項目の文字の始まりから、行頭の引用と同じ線と背景を引いて 1 つのかたまりに見せる。
+	 * 折り返した行も線の内側にそろえる（ぶら下げ字下げ）。
+	 * --quote-at は線より前にある空白の数（live.ts が渡す）。点は 1ch、空白は 0.26em で数える
+	 */
+	.editor :global(.cm-live-quote-list) {
+		--quote-lead: calc(var(--quote-at) * 0.26em + 1ch);
+		--quote-bar-at: calc(var(--space-2) + var(--quote-lead));
+		--quote-pad: calc(var(--quote-lead) + 3px + var(--space-3));
+		--quote-bar: linear-gradient(
+			to right,
+			transparent var(--quote-bar-at),
+			var(--color-quote-bar) 0 calc(var(--quote-bar-at) + 3px),
+			transparent 0
+		);
+		padding-inline-start: calc(var(--space-2) + var(--quote-pad));
+		text-indent: calc(-1 * var(--quote-pad));
 		color: var(--color-muted);
-		background: var(--color-quote-bg);
-		border-inline-start: 3px solid var(--color-quote-bar);
-		-webkit-box-decoration-break: clone;
-		box-decoration-break: clone;
+		background:
+			var(--quote-bar),
+			linear-gradient(to right, transparent var(--quote-bar-at), var(--color-quote-bg) 0);
+		border-radius: 0;
+	}
+
+	/* カーソルのある行も線は残す */
+	.editor :global(.cm-focused .cm-activeLine.cm-live-quote-list) {
+		background: var(--quote-bar), var(--color-active-line);
+	}
+
+	/* ぶら下げ字下げは行そのものだけ（中の画像・カード・幅をそろえる箱には効かせない） */
+	.editor :global(.cm-live-quote-list *) {
+		text-indent: 0;
+	}
+
+	/* 線より前（字下げと項目の点）。幅をそろえて、折り返した行と文字の位置を合わせる */
+	.editor :global(.cm-live-quote-lead) {
+		display: inline-block;
+		min-inline-size: var(--quote-lead);
+	}
+
+	/*
+	 * 引用の印（> ）の代わりの隙間と、編集中の行で見せる印。線の右から始める。
+	 * inline-block にすると、クリックした位置がこの手前に吸い寄せられるので inline のまま余白で幅を取る
+	 */
+	.editor :global(.cm-live-quote-gap) {
+		padding-inline-start: calc(3px + var(--space-3));
+	}
+
+	.editor :global(.cm-live-quote-mark) {
+		padding-inline-start: 3px;
 	}
 
 	.editor :global(.cm-live-fence),
