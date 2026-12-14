@@ -3,6 +3,8 @@
  * Cosense と同じく、カーソルのある行だけ記法をそのまま見せ、それ以外の行は記号を隠して
  * 見出し・リンク・画像などを表示どおりに描く。リンクはカーソルのない行でクリックすると移動する。
  *
+ * アイコン（名前.icon）だけは、カーソルのある行でも絵のまま見せて 1 文字のように扱う。
+ *
  * 記法の解釈は公開側（markdown-it + markup/syntax.ts）に合わせた近似。
  * 表示のためだけのものなので、ずれても保存内容には影響しない。
  */
@@ -251,6 +253,8 @@ export function codeLines(doc: Text): Uint8Array {
 
 type Ctx = {
 	out: Range<Decoration>[];
+	/** カーソルが中に入らず、1 文字のように消える範囲（アイコン） */
+	atoms: Range<Decoration>[];
 	existing: Set<string>;
 	cards: Map<string, LinkCard | null>;
 	/** 中身をまだ知らないリンクカードの URL（あとでまとめて聞く） */
@@ -282,9 +286,12 @@ function decorateInline(ctx: Ctx, text: string, base: number) {
 			symbol(ctx, from, from + 1);
 			symbol(ctx, to - 1, to);
 		} else if (g.image) {
-			if (ctx.active) ctx.out.push(marker.range(from, to));
-			else
-				ctx.out.push(Decoration.replace({ widget: new ImageWidget(g.src, g.alt) }).range(from, to));
+			const image = Decoration.replace({ widget: new ImageWidget(g.src, g.alt) }).range(from, to);
+			// アイコンは編集中の行でも長い記法を出さない
+			if (iconName(g.alt) !== null) {
+				ctx.out.push(image);
+				ctx.atoms.push(image);
+			} else ctx.out.push(ctx.active ? marker.range(from, to) : image);
 		} else if (g.mdlink) {
 			const textEnd = from + 1 + g.text.length;
 			ctx.out.push(mark('cm-live-ext', ctx.active ? undefined : g.href).range(from + 1, textEnd));
@@ -415,7 +422,9 @@ function decorateLine(ctx: Ctx, from: number, text: string, code: number) {
 	decorateInline(ctx, text.slice(pos), from + pos);
 }
 
-function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): DecorationSet {
+type Built = { decorations: DecorationSet; atoms: DecorationSet };
+
+function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Built {
 	const { state } = view;
 	const { doc } = state;
 	const existing = state.field(existingField);
@@ -431,6 +440,7 @@ function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Decora
 	}
 
 	const out: Range<Decoration>[] = [];
+	const atoms: Range<Decoration>[] = [];
 	let lastLine = 0;
 	for (const { from, to } of view.visibleRanges) {
 		for (let pos = from; pos <= to;) {
@@ -440,6 +450,7 @@ function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Decora
 				const n = line.number;
 				const ctx = {
 					out,
+					atoms,
 					existing,
 					cards,
 					wanted,
@@ -451,7 +462,7 @@ function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Decora
 			pos = line.to + 1;
 		}
 	}
-	return Decoration.set(out, true);
+	return { decorations: Decoration.set(out, true), atoms: Decoration.set(atoms, true) };
 }
 
 // ---- 拡張 ----
@@ -467,29 +478,31 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 	const plugin = ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
+			atoms: DecorationSet;
 			codes: Uint8Array;
 			/** 聞いたことのある URL（同じものを何度も聞かない） */
 			asked = new Set<string>();
 			constructor(view: EditorView) {
 				this.codes = codeLines(view.state.doc);
-				this.decorations = this.build(view);
+				({ decorations: this.decorations, atoms: this.atoms } = this.build(view));
 			}
-			build(view: EditorView): DecorationSet {
+			build(view: EditorView): Built {
 				const wanted = new Set<string>();
-				const decorations = build(view, this.codes, wanted);
+				const built = build(view, this.codes, wanted);
 				const fresh = [...wanted].filter((u) => !this.asked.has(u));
 				if (fresh.length > 0 && loadCards) {
 					for (const u of fresh) this.asked.add(u);
 					// 更新の途中で dispatch できないので、あとで
 					queueMicrotask(() => loadCards(fresh));
 				}
-				return decorations;
+				return built;
 			}
 			update(u: ViewUpdate) {
 				if (u.docChanged) this.codes = codeLines(u.state.doc);
 				// IME 変換中に装飾を組み替えると変換が途切れるので、位置の追従だけにする
 				if (u.view.composing) {
 					this.decorations = this.decorations.map(u.changes);
+					this.atoms = this.atoms.map(u.changes);
 					return;
 				}
 				const existingChanged = u.transactions.some((tr) =>
@@ -502,7 +515,7 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 					u.focusChanged ||
 					existingChanged
 				) {
-					this.decorations = this.build(u.view);
+					({ decorations: this.decorations, atoms: this.atoms } = this.build(u.view));
 				}
 			}
 		},
@@ -521,5 +534,10 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 		}
 	});
 
-	return [existingField, cardsField, plugin, clicks];
+	// アイコンの途中にカーソルを置かない（矢印でまたぎ、Backspace でまるごと消える）
+	const atomic = EditorView.atomicRanges.of(
+		(view) => view.plugin(plugin)?.atoms ?? Decoration.none
+	);
+
+	return [existingField, cardsField, plugin, clicks, atomic];
 }

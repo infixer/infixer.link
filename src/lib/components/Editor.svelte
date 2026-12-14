@@ -16,6 +16,7 @@
 	import { linkWrap } from '../editor/link-wrap.ts';
 	import { listIndent } from '../editor/list-indent.ts';
 	import { linkReveal, revealLink } from '../editor/reveal.ts';
+	import { iconKey } from '../editor/icon.ts';
 	import { contentName, prepareImage } from '../editor/image.ts';
 	import { pasteHandlers } from '../editor/paste.ts';
 	import type { LinkCard } from '../unfurl.ts';
@@ -369,6 +370,7 @@
 					linkWrap(),
 					listIndent(),
 					linkReveal(),
+					iconKey(),
 					pasteHandlers({ uploadImage, fetchXPost, onError: showNotice }),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
@@ -656,8 +658,12 @@
 		margin-block-end: 0.875em;
 	}
 
+	/* 編集中の行にも出るので、読み込みの前後で幅が変わらないよう大きさを決めておく
+	   （変わるとカーソルが描き直されず、ずれて見える）。横長のアイコンも欠けずに収める */
 	.editor :global(.cm-live-image.icon) {
 		block-size: 1.4em;
+		inline-size: 1.4em;
+		object-fit: contain;
 		margin: 0;
 		vertical-align: text-bottom;
 		border-radius: 50%;
