@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500" viewBox="0 0 1000 500" role="img">
+<title>infixer.link の全体の構成</title>
+<style>
+.bg { fill: #fbfbf8; }
+.box { fill: #ffffff; stroke: #c4c4bc; stroke-width: 1.5; }
+.inner { fill: #ffffff; stroke: #9fb6d9; stroke-width: 1.5; }
+.worker { fill: #eef3fb; stroke: #1a5bb8; stroke-width: 2; }
+.gate { fill: #fff8e1; stroke: #c99700; stroke-width: 1.5; }
+.store { fill: #f4f1fb; stroke: #7a62b8; stroke-width: 1.5; }
+.region { fill: none; stroke: #b4b4ac; stroke-width: 1.5; stroke-dasharray: 7 6; }
+text { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+.t { font-weight: 600; font-size: 20px; fill: #1d1d1f; }
+.t2 { font-weight: 600; font-size: 17px; fill: #1d1d1f; }
+.s { font-weight: 400; font-size: 15px; fill: #55555c; }
+.n { font-weight: 400; font-size: 14px; fill: #6b6b72; }
+.label { font-weight: 600; font-size: 15px; fill: #8a8a82; }
+.line { fill: none; stroke: #6b6b72; stroke-width: 2; }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#6b6b72"/></marker></defs>
+<rect class="bg" x="0" y="0" width="1000" height="500" rx="16"/>
+<rect class="region" x="232" y="16" width="756" height="468" rx="14"/>
+<text class="label" x="972" y="472" text-anchor="end">Cloudflare</text>
+<rect class="box" x="20" y="110" width="180" height="86" rx="10"/>
+<text class="t" x="110.0" y="148.0" text-anchor="middle">読む人</text>
+<text class="s" x="110.0" y="172.0" text-anchor="middle">ブラウザ</text>
+<rect class="box" x="20" y="346" width="180" height="86" rx="10"/>
+<text class="t" x="110.0" y="384.0" text-anchor="middle">自分</text>
+<text class="s" x="110.0" y="408.0" text-anchor="middle">Mac・iPhone</text>
+<rect class="box" x="252" y="36" width="220" height="78" rx="10"/>
+<text class="t" x="362.0" y="70.0" text-anchor="middle">files.infixer.link</text>
+<text class="s" x="362.0" y="94.0" text-anchor="middle">R2 の公開ドメイン</text>
+<rect class="box" x="252" y="192" width="220" height="78" rx="10"/>
+<text class="t" x="362.0" y="226.0" text-anchor="middle">infixer.link</text>
+<text class="s" x="362.0" y="250.0" text-anchor="middle">公開・読み取りだけ</text>
+<rect class="gate" x="244" y="292" width="236" height="176" rx="12"/>
+<text class="t2" x="362" y="322" text-anchor="middle">Cloudflare Access</text>
+<rect class="box" x="262" y="352" width="200" height="74" rx="10"/>
+<text class="t" x="362.0" y="384.0" text-anchor="middle">edit.infixer.link</text>
+<text class="s" x="362.0" y="408.0" text-anchor="middle">編集</text>
+<text class="n" x="362" y="452" text-anchor="middle">自分だけ通す</text>
+<rect class="worker" x="532" y="150" width="240" height="320" rx="12"/>
+<text class="t" x="652" y="182" text-anchor="middle">Worker（SvelteKit）</text>
+<rect class="inner" x="550" y="200" width="204" height="64" rx="10"/>
+<text class="t2" x="652.0" y="226.9" text-anchor="middle">公開ページ</text>
+<text class="s" x="652.0" y="248.9" text-anchor="middle">HTML と CSS だけ</text>
+<text class="n" x="652" y="300" text-anchor="middle">同じ URL をホスト名で</text>
+<text class="n" x="652" y="321" text-anchor="middle">公開用・編集用に振り分け</text>
+<rect class="inner" x="550" y="356" width="204" height="66" rx="10"/>
+<text class="t2" x="652.0" y="383.9" text-anchor="middle">編集ページ・API</text>
+<text class="s" x="652.0" y="405.9" text-anchor="middle">CodeMirror 6・Hono</text>
+<text class="n" x="652" y="450" text-anchor="middle">Access の JWT も確かめる</text>
+<path class="store" d="M820,45 A80.0,11 0 0 1 980,45 V119 A80.0,11 0 0 1 820,119 Z"/>
+<path class="store" d="M820,45 A80.0,11 0 0 0 980,45"/>
+<text class="t" x="900.0" y="83.0" text-anchor="middle">R2</text>
+<text class="s" x="900.0" y="106.0" text-anchor="middle">画像</text>
+<path class="store" d="M820,261 A80.0,11 0 0 1 980,261 V343 A80.0,11 0 0 1 820,343 Z"/>
+<path class="store" d="M820,261 A80.0,11 0 0 0 980,261"/>
+<text class="t" x="900.0" y="303.0" text-anchor="middle">D1</text>
+<text class="s" x="900.0" y="326.0" text-anchor="middle">本文・リンク</text>
+<path class="line" d="M200,132 L250,82" marker-end="url(#a)"/>
+<path class="line" d="M200,175 L250,226" marker-end="url(#a)"/>
+<path class="line" d="M472,75 L818,75" marker-end="url(#a)"/>
+<text class="n" x="645" y="64" text-anchor="middle">Worker を通らない</text>
+<path class="line" d="M472,231 L548,231" marker-end="url(#a)"/>
+<path class="line" d="M200,389 L260,389" marker-end="url(#a)"/>
+<path class="line" d="M462,389 L548,389" marker-end="url(#a)"/>
+<path class="line" d="M772,300 L818,300" marker-end="url(#a)"/>
+<path class="line" d="M772,176 L900,176 L900,132" marker-end="url(#a)"/>
+<text class="n" x="836" y="166" text-anchor="middle">貼った画像</text>
+</svg>

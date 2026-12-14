@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="480" viewBox="0 0 1000 480" role="img">
+<title>手元の vault への同期と iOS ショートカットからの追記</title>
+<style>
+.bg { fill: #fbfbf8; }
+.box { fill: #ffffff; stroke: #c4c4bc; stroke-width: 1.5; }
+.inner { fill: #ffffff; stroke: #9fb6d9; stroke-width: 1.5; }
+.worker { fill: #eef3fb; stroke: #1a5bb8; stroke-width: 2; }
+.gate { fill: #fff8e1; stroke: #c99700; stroke-width: 1.5; }
+.store { fill: #f4f1fb; stroke: #7a62b8; stroke-width: 1.5; }
+.region { fill: none; stroke: #b4b4ac; stroke-width: 1.5; stroke-dasharray: 7 6; }
+text { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+.t { font-weight: 600; font-size: 20px; fill: #1d1d1f; }
+.t2 { font-weight: 600; font-size: 17px; fill: #1d1d1f; }
+.s { font-weight: 400; font-size: 15px; fill: #55555c; }
+.n { font-weight: 400; font-size: 14px; fill: #6b6b72; }
+.label { font-weight: 600; font-size: 15px; fill: #8a8a82; }
+.line { fill: none; stroke: #6b6b72; stroke-width: 2; }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#6b6b72"/></marker></defs>
+<rect class="bg" x="0" y="0" width="1000" height="480" rx="16"/>
+<rect class="region" x="16" y="16" width="400" height="300" rx="14"/>
+<text class="label" x="32" y="300" text-anchor="start">Mac</text>
+<rect class="box" x="36" y="44" width="170" height="120" rx="10"/>
+<text class="t" x="121.0" y="87.0" text-anchor="middle">きっかけ</text>
+<text class="s" x="121.0" y="111.0" text-anchor="middle">Obsidian のボタン</text>
+<text class="s" x="121.0" y="135.0" text-anchor="middle">毎週月曜 5 時</text>
+<rect class="box" x="244" y="64" width="156" height="80" rx="10"/>
+<text class="t" x="322.0" y="99.0" text-anchor="middle">pnpm sync</text>
+<text class="s" x="322.0" y="123.0" text-anchor="middle">scripts/sync.ts</text>
+<rect class="box" x="96" y="196" width="304" height="96" rx="10"/>
+<text class="t" x="248.0" y="227.0" text-anchor="middle">vault（Obsidian）</text>
+<text class="s" x="248.0" y="251.0" text-anchor="middle">1 ページ 1 ファイル・画像も</text>
+<text class="s" x="248.0" y="275.0" text-anchor="middle">private/ は手元だけ</text>
+<path class="line" d="M206,104 L242,104" marker-end="url(#a)"/>
+<path class="line" d="M322,144 L322,194" marker-end="url(#a)"/>
+<rect class="gate" x="456" y="44" width="200" height="120" rx="10"/>
+<text class="t" x="556.0" y="87.0" text-anchor="middle">Access</text>
+<text class="s" x="556.0" y="111.0" text-anchor="middle">同期用の鍵は</text>
+<text class="s" x="556.0" y="135.0" text-anchor="middle">/api/sync だけ</text>
+<rect class="inner" x="700" y="52" width="280" height="104" rx="10"/>
+<text class="t" x="840.0" y="99.0" text-anchor="middle">GET /api/sync/pages</text>
+<text class="s" x="840.0" y="123.0" text-anchor="middle">200 件ずつ・読み取りだけ</text>
+<path class="store" d="M760,211 A80.0,11 0 0 1 920,211 V289 A80.0,11 0 0 1 760,289 Z"/>
+<path class="store" d="M760,211 A80.0,11 0 0 0 920,211"/>
+<text class="t" x="840.0" y="251.0" text-anchor="middle">D1</text>
+<text class="s" x="840.0" y="274.0" text-anchor="middle">全ページの本文</text>
+<rect class="box" x="456" y="210" width="200" height="80" rx="10"/>
+<text class="t" x="556.0" y="245.0" text-anchor="middle">files.infixer.link</text>
+<text class="s" x="556.0" y="269.0" text-anchor="middle">無い画像だけ取る</text>
+<path class="line" d="M400,104 L454,104" marker-end="url(#a)"/>
+<path class="line" d="M656,104 L698,104" marker-end="url(#a)"/>
+<path class="line" d="M840,156 L840,198" marker-end="url(#a)"/>
+<path class="line" d="M456,250 L402,250" marker-end="url(#a)"/>
+<rect class="box" x="36" y="360" width="200" height="96" rx="10"/>
+<text class="t" x="136.0" y="403.0" text-anchor="middle">iOS ショートカット</text>
+<text class="s" x="136.0" y="427.0" text-anchor="middle">一言を送る</text>
+<rect class="gate" x="284" y="360" width="160" height="96" rx="10"/>
+<text class="t" x="364.0" y="403.0" text-anchor="middle">Access</text>
+<text class="s" x="364.0" y="427.0" text-anchor="middle">追記用の鍵</text>
+<rect class="inner" x="492" y="360" width="240" height="96" rx="10"/>
+<text class="t" x="612.0" y="403.0" text-anchor="middle">POST /api/append</text>
+<text class="s" x="612.0" y="427.0" text-anchor="middle">末尾に足すだけ</text>
+<rect class="store" x="780" y="360" width="200" height="96" rx="10"/>
+<text class="t" x="880.0" y="391.0" text-anchor="middle">今日の日付ページ</text>
+<text class="s" x="880.0" y="415.0" text-anchor="middle">開いたままでも</text>
+<text class="s" x="880.0" y="439.0" text-anchor="middle">エディタがつなぐ</text>
+<path class="line" d="M236,408 L282,408" marker-end="url(#a)"/>
+<path class="line" d="M444,408 L490,408" marker-end="url(#a)"/>
+<path class="line" d="M732,408 L778,408" marker-end="url(#a)"/>
+</svg>

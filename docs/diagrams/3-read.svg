@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="430" viewBox="0 0 1000 430" role="img">
+<title>infixer.link の公開ページを返すまで</title>
+<style>
+.bg { fill: #fbfbf8; }
+.box { fill: #ffffff; stroke: #c4c4bc; stroke-width: 1.5; }
+.inner { fill: #ffffff; stroke: #9fb6d9; stroke-width: 1.5; }
+.worker { fill: #eef3fb; stroke: #1a5bb8; stroke-width: 2; }
+.gate { fill: #fff8e1; stroke: #c99700; stroke-width: 1.5; }
+.store { fill: #f4f1fb; stroke: #7a62b8; stroke-width: 1.5; }
+.region { fill: none; stroke: #b4b4ac; stroke-width: 1.5; stroke-dasharray: 7 6; }
+text { font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; }
+.t { font-weight: 600; font-size: 20px; fill: #1d1d1f; }
+.t2 { font-weight: 600; font-size: 17px; fill: #1d1d1f; }
+.s { font-weight: 400; font-size: 15px; fill: #55555c; }
+.n { font-weight: 400; font-size: 14px; fill: #6b6b72; }
+.label { font-weight: 600; font-size: 15px; fill: #8a8a82; }
+.line { fill: none; stroke: #6b6b72; stroke-width: 2; }
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#6b6b72"/></marker></defs>
+<rect class="bg" x="0" y="0" width="1000" height="430" rx="16"/>
+<rect class="box" x="20" y="84" width="160" height="120" rx="10"/>
+<text class="t" x="100.0" y="127.0" text-anchor="middle">ブラウザ</text>
+<text class="s" x="100.0" y="151.0" text-anchor="middle">ホバーで</text>
+<text class="s" x="100.0" y="175.0" text-anchor="middle">先読みする</text>
+<rect class="worker" x="222" y="60" width="758" height="354" rx="12"/>
+<text class="label" x="964" y="398" text-anchor="end">Worker</text>
+<rect class="inner" x="244" y="84" width="200" height="120" rx="10"/>
+<text class="t" x="344.0" y="127.0" text-anchor="middle">hooks</text>
+<text class="s" x="344.0" y="151.0" text-anchor="middle">公開ホストからは</text>
+<text class="s" x="344.0" y="175.0" text-anchor="middle">API と編集画面は 404</text>
+<rect class="inner" x="486" y="84" width="200" height="120" rx="10"/>
+<text class="t" x="586.0" y="127.0" text-anchor="middle">load</text>
+<text class="s" x="586.0" y="151.0" text-anchor="middle">ページに要るものを</text>
+<text class="s" x="586.0" y="175.0" text-anchor="middle">まとめて取る</text>
+<rect class="inner" x="728" y="84" width="230" height="120" rx="10"/>
+<text class="t" x="843.0" y="127.0" text-anchor="middle">markdown-it</text>
+<text class="s" x="843.0" y="151.0" text-anchor="middle">記法を HTML に</text>
+<text class="s" x="843.0" y="175.0" text-anchor="middle">（csr = false）</text>
+<path class="line" d="M180,144 L242,144" marker-end="url(#a)"/>
+<path class="line" d="M444,144 L484,144" marker-end="url(#a)"/>
+<path class="line" d="M686,144 L726,144" marker-end="url(#a)"/>
+<path class="line" d="M843,84 L843,36 L100,36 L100,82" marker-end="url(#a)"/>
+<text class="n" x="470" y="26" text-anchor="middle">HTML と CSS だけを返す（JS は 0 行）</text>
+<rect class="store" x="244" y="270" width="240" height="120" rx="10"/>
+<text class="t" x="364.0" y="313.0" text-anchor="middle">D1：1 往復目</text>
+<text class="s" x="364.0" y="337.0" text-anchor="middle">本文・リンク先の有無</text>
+<text class="s" x="364.0" y="361.0" text-anchor="middle">被リンク・2-hop・n年前</text>
+<rect class="store" x="512" y="270" width="240" height="120" rx="10"/>
+<text class="t" x="632.0" y="313.0" text-anchor="middle">D1：2 往復目</text>
+<text class="s" x="632.0" y="337.0" text-anchor="middle">URL だけの行が</text>
+<text class="s" x="632.0" y="361.0" text-anchor="middle">あるときだけ link_cards</text>
+<path class="line" d="M560,204 L390,268" marker-end="url(#a)"/>
+<path class="line" d="M612,204 L632,268" marker-end="url(#a)"/>
+<text class="n" x="866" y="300" text-anchor="middle">先読みのルールは</text>
+<text class="n" x="866" y="322" text-anchor="middle">Speculation-Rules</text>
+<text class="n" x="866" y="344" text-anchor="middle">ヘッダーで渡す</text>
+</svg>
