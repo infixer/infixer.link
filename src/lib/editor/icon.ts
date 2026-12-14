@@ -1,5 +1,5 @@
 /**
- * Ctrl+I で自分のアイコンを入れる（Cosense と同じ操作）。
+ * ⌘I（Mac 以外は Ctrl+I）で自分のアイコンを入れる。
  * 中身は Cosense の [rkasu.icon] を移したもので、移したページと同じ書き方にする。
  */
 import { Prec, type Extension } from '@codemirror/state';
@@ -16,7 +16,7 @@ export function insertIcon(view: EditorView): boolean {
 	return true;
 }
 
-/** Mac でも Cmd ではなく Ctrl（Cmd+I はブラウザやほかの操作に任せる） */
+/** Mod は Mac では ⌘、ほかでは Ctrl。CodeMirror の既定の Mod-i（構文の親を選ぶ）より優先する */
 export function iconKey(): Extension {
-	return Prec.high(keymap.of([{ key: 'Ctrl-i', run: insertIcon }]));
+	return Prec.high(keymap.of([{ key: 'Mod-i', run: insertIcon }]));
 }
