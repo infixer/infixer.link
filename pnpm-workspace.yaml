@@ -2,5 +2,12 @@ allowBuilds:
   workerd: true
   esbuild: true
 engineStrict: true
+# 公開から 7 日（分で書く）たった版だけを入れる。乗っ取られて出た版をつかまないように。
+# .github/dependabot.yml の cooldown（7 日）とそろえる。
+# 明示すると、条件を満たす版がないときは古い版に落とさず止まる（minimumReleaseAgeStrict）
+minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - cf@1.1.0
+# 7 日のきまりは、新しく版を決めるとき（pnpm add / update、Dependabot）にだけ当てる。
+# いまのロックファイルにある版は信じて入れる（12/11 に作ったときの新しい版が多く、Dependabot のセキュリティ更新は待たずに入る）
+trustLockfile: true
