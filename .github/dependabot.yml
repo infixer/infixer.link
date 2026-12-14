@@ -1,0 +1,24 @@
+# Dependabot：依存パッケージの更新を週に 1 回、プルリクエストで届ける。
+# pnpm も package-ecosystem は npm（pnpm-lock.yaml を pnpm で書き換える）。
+#
+# - メジャー以外（minor・patch）は 1 つのプルリクエストにまとめる。メジャーは 1 つずつ（直しが要ることがある）
+# - 公開から 7 日たった版だけを入れる（乗っ取られて出た版をつかまないように）。
+#   この待ちは脆弱性の修正（セキュリティ更新）には効かないので、そちらはすぐ届く
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    groups:
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
