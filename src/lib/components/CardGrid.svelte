@@ -12,8 +12,11 @@
 		/** ピン留めのボタンを出す（編集側のトップ）。押すと、ピン留めする・外す */
 		// oxlint-disable-next-line eslint/no-unused-vars -- 型の中の引数名
 		onpin?: (title: string, pinned: boolean) => Promise<void>;
+		/** 削除のボタンを出す（編集側のトップ）。確かめてから呼ぶ */
+		// oxlint-disable-next-line eslint/no-unused-vars -- 型の中の引数名
+		ondelete?: (title: string) => Promise<void>;
 	};
-	let { cards, anchor, first, onpin }: Props = $props();
+	let { cards, anchor, first, onpin, ondelete }: Props = $props();
 
 	/** 送っている最中のカード（二度押しを防ぐ） */
 	let busy: string | null = $state(null);
@@ -27,7 +30,48 @@
 			busy = null;
 		}
 	}
+
+	/** 削除してよいか確かめている最中のカード */
+	let confirming: string | null = $state(null);
+	/** 確かめるのをやめたとき、フォーカスを戻す先（押した削除のボタン） */
+	let opener: HTMLElement | null = null;
+
+	function askDelete(card: Card, event: MouseEvent) {
+		opener = event.currentTarget as HTMLElement;
+		confirming = card.title;
+	}
+
+	function cancelDelete() {
+		confirming = null;
+		opener?.focus();
+	}
+
+	async function remove(card: Card) {
+		if (!ondelete || busy) return;
+		busy = card.title;
+		try {
+			await ondelete(card.title);
+		} finally {
+			busy = null;
+			confirming = null;
+		}
+	}
 </script>
+
+<svelte:window
+	onkeydown={(event) => {
+		if (confirming && event.key === 'Escape') cancelDelete();
+	}}
+/>
+
+{#snippet trashIcon()}
+	<svg viewBox="0 0 24 24" aria-hidden="true">
+		<path d="M4 7h16" />
+		<path d="M10 11v6M14 11v6" />
+		<path d="M6 7l1 13h10l1-13" />
+		<path d="M9 7V4h6v3" />
+	</svg>
+{/snippet}
 
 {#snippet pinIcon()}
 	<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -36,7 +80,7 @@
 	</svg>
 {/snippet}
 
-<ul class="cards" class:pinnable={onpin}>
+<ul class="cards" class:pinnable={onpin} class:deletable={ondelete}>
 	{#if first}<li>{@render first()}</li>{/if}
 	{#each cards as card (card.title)}
 		<li>
@@ -77,6 +121,38 @@
 				>
 					{@render pinIcon()}
 				</button>
+			{/if}
+			{#if ondelete}
+				<button
+					type="button"
+					class="delete"
+					aria-label="{card.title} を削除"
+					title="削除する"
+					aria-expanded={confirming === card.title}
+					onclick={(event) => askDelete(card, event)}
+				>
+					{@render trashIcon()}
+				</button>
+				{#if confirming === card.title}
+					<!-- カードの上に重ねて確かめる（Esc でやめる） -->
+					<div class="confirm" role="group" aria-label="{card.title} の削除">
+						<p><span class="confirm-title">「{card.title}」</span>を削除しますか？</p>
+						<p class="confirm-note">元に戻せません</p>
+						<div class="confirm-actions">
+							<button
+								type="button"
+								class="danger"
+								disabled={busy === card.title}
+								onclick={() => void remove(card)}
+							>
+								削除する
+							</button>
+							<button type="button" onclick={cancelDelete} {@attach (el) => el.focus()}>
+								やめる
+							</button>
+						</div>
+					</div>
+				{/if}
 			{/if}
 		</li>
 	{/each}
@@ -174,6 +250,11 @@
 		padding-inline-end: 1.75rem;
 	}
 
+	/* 右下の削除のボタンに日付が隠れないように */
+	.deletable time {
+		padding-inline-end: 1.75rem;
+	}
+
 	.excerpt {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
@@ -206,8 +287,9 @@
 		color: var(--color-muted);
 	}
 
-	/* ---- ピン留めのボタン（編集側） ---- */
-	.pin {
+	/* ---- ピン留め・削除のボタン（編集側） ---- */
+	.pin,
+	.delete {
 		position: absolute;
 		inset-block-start: var(--space-2);
 		inset-inline-end: var(--space-2);
@@ -222,9 +304,19 @@
 		border-radius: 999px;
 	}
 
-	.pin:hover {
+	.pin:hover,
+	.delete:hover {
 		color: var(--color-text);
 		border-color: var(--color-border-strong);
+	}
+
+	.delete {
+		inset-block: auto var(--space-2);
+	}
+
+	.delete:hover {
+		color: var(--color-danger);
+		border-color: var(--color-danger);
 	}
 
 	.pin[aria-pressed='true'] {
@@ -238,7 +330,8 @@
 		opacity: 0.6;
 	}
 
-	.pin svg {
+	.pin svg,
+	.delete svg {
 		inline-size: 1rem;
 		block-size: 1rem;
 		fill: none;
@@ -252,11 +345,73 @@
 		fill: currentcolor;
 	}
 
-	/* マウスで使うときは、ピン留めしていないカードのボタンは触れたときだけ出す（タッチ操作では常に出す） */
+	/* マウスで使うときは、ピン留めしていないカードのボタンと削除のボタンは触れたときだけ出す（タッチ操作では常に出す） */
 	@media (hover: hover) {
-		li:not(:hover, :focus-within) .pin[aria-pressed='false'] {
+		li:not(:hover, :focus-within) :is(.pin[aria-pressed='false'], .delete) {
 			opacity: 0;
 		}
+	}
+
+	/* ---- 削除してよいかの確認（カードの上に重ねる） ---- */
+	.confirm {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		background: var(--color-bg);
+		border: 1px solid var(--color-danger);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-card);
+	}
+
+	.confirm p {
+		margin: 0;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+	}
+
+	/* 長いタイトルでもボタンが押し出されないように */
+	.confirm-title {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		font-weight: 700;
+	}
+
+	.confirm-note {
+		color: var(--color-muted);
+	}
+
+	.confirm-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-block-start: var(--space-1);
+	}
+
+	.confirm-actions button {
+		flex: 1;
+		padding-inline: var(--space-2);
+		font-size: var(--text-sm);
+		white-space: nowrap;
+	}
+
+	.confirm-actions .danger {
+		color: var(--color-on-accent);
+		background: var(--color-danger);
+		border-color: var(--color-danger);
+	}
+
+	.confirm-actions .danger:disabled {
+		cursor: progress;
+		opacity: 0.6;
 	}
 
 	@media (forced-colors: active) {

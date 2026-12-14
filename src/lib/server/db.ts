@@ -175,6 +175,19 @@ export async function savePage(
 	return { ok: false, current: await getSource(db, key) };
 }
 
+/**
+ * ページを消す（編集側の一覧のカードから）。本文を空にして保存したときと同じく、リンクも消える。
+ * 楽観ロックはしない（ほかのタブで開いていても、そのタブの次の保存はページを作り直すので、書いた内容は失われない）。
+ * 消したら true、もう無かったら false
+ */
+export async function deletePage(db: D1Database, key: string): Promise<boolean> {
+	const [, del] = await db.batch([
+		db.prepare('DELETE FROM links WHERE from_id = (SELECT id FROM pages WHERE key = ?1)').bind(key),
+		db.prepare('DELETE FROM pages WHERE key = ?1').bind(key)
+	]);
+	return del.meta.changes === 1;
+}
+
 /** 末尾に追記する（ショートカットなどの入口用）。ページがなければ作る */
 export async function appendToPage(
 	db: D1Database,

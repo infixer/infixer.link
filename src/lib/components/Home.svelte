@@ -31,13 +31,29 @@
 		}
 		await invalidateAll();
 	}
+
+	/** ページを消す（編集側。カードで確かめてから呼ばれる）。消えたカードを除くため一覧を取り直す */
+	async function remove(title: string) {
+		message = '';
+		const res = await fetch('/api/page', {
+			method: 'DELETE',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ title })
+		}).catch(() => null);
+		// もう無かった（ほかで消した）ときも、一覧から除けばよい
+		if (!res?.ok && res?.status !== 404) {
+			message = `「${title}」を削除できませんでした`;
+			return;
+		}
+		await invalidateAll();
+	}
 </script>
 
 <h1 class="visually-hidden">{SITE_NAME}</h1>
 
 {#if editable}
 	<p class="message" role="status">{message}</p>
-	<CardGrid {cards} onpin={pin}>
+	<CardGrid {cards} onpin={pin} ondelete={remove}>
 		{#snippet first()}<NewPageCard />{/snippet}
 	</CardGrid>
 {:else if cards.length > 0}

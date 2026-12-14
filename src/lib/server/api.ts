@@ -9,6 +9,7 @@ import { isDateTitle, todayTitle } from './date.ts';
 import { ogObjectKey } from './og.ts';
 import {
 	appendToPage,
+	deletePage,
 	getSource,
 	listPagesAfter,
 	renamePage,
@@ -173,6 +174,16 @@ export const api = new Hono<Env>()
 
 		const result = await savePage(c.env.DB, { title, body, baseRev });
 		return result.ok ? c.json({ rev: result.rev }) : c.json({ current: result.current }, 409);
+	})
+	// ページを消す（{ title }。編集側の一覧のカードから）
+	.delete('/page', async (c) => {
+		const data = await readJson(c.req.raw);
+		const title = str(data.title, 'title');
+		if (!titleKey(title)) throw new HTTPException(400, { message: 'empty title' });
+		if (!(await deletePage(c.env.DB, titleKey(title)))) return c.json({ error: 'not found' }, 404);
+		// OGP 画像も使われなくなる
+		await c.env.MEDIA.delete(ogObjectKey(title));
+		return c.json({ deleted: true });
 	})
 	// ページの名前を変える（ほかのページのリンクも書き換える）
 	.post('/rename', async (c) => {
