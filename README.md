@@ -1,6 +1,6 @@
 # infixer.link
 
-自分用のデジタルガーデン。Cosense のようにバックリンクでたどれて、すぐ書けて、日付ページに何でも追記できる。
+自分用の第二に脳みそ。Cosense のようにバックリンクでたどれて、すぐ書けて、日付ページに何でも追記できる。
 
 - 公開（読み取り専用）: `infixer.link` … JavaScript なし。HTML と CSS だけ
 - 編集（自分だけ）: `edit.infixer.link` … Cloudflare Access で保護
