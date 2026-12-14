@@ -5,6 +5,16 @@
  */
 export type Summary = { text: string; image: string | null };
 
+/** カードの要約に使う本文の冒頭の文字数（画像を拾えるよう少し長め。D1 からは substr でこれだけ取る） */
+export const HEAD_CHARS = 600;
+
+/** 本文の冒頭（D1 の substr と同じく、UTF-16 ではなく文字で数える） */
+export function headOf(body: string): string {
+	return Array.from(body.slice(0, HEAD_CHARS * 2))
+		.slice(0, HEAD_CHARS)
+		.join('');
+}
+
 /** 画像（外部の https と、R2 に置いた /files/ のもの）。アイコン（alt が .icon で終わる）は除く */
 const IMAGE_MD = /!\[(?![^\]\n]*\.icon\])[^\]\n]*\]\((https:\/\/[^\s)]+|\/files\/[^\s)]+)\)/;
 const IMAGE_URL =

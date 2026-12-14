@@ -1,4 +1,5 @@
 import { extractLinks } from '../markup/index.ts';
+import { HEAD_CHARS } from '../markup/summary.ts';
 import { renameLinks } from '../markup/rename.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 
@@ -37,8 +38,8 @@ const DAILY_GLOB = '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]';
 /** 2-hop は 1 グループ 20 件・合わせて 400 行まで（Workers 無料プランの CPU 10ms に収めるため） */
 const TWO_HOP_PER_GROUP = 20;
 const TWO_HOP_ROWS = 400;
-/** カードの要約に使う本文の冒頭（画像を拾えるよう少し長めに取る） */
-const HEAD = (alias: string) => `substr(${alias}body, 1, 600) AS head`;
+/** カードの要約に使う本文の冒頭 */
+const HEAD = (alias: string) => `substr(${alias}body, 1, ${HEAD_CHARS}) AS head`;
 
 /**
  * ページ表示に必要なものを 1 往復で取る。

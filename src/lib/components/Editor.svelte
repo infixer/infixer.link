@@ -28,8 +28,6 @@
 		rev: string | null;
 		/** 本文中のリンク先のうち実在するもののキー */
 		existing: string[];
-		/** OGP 画像がもうあるか（なければ保存後にブラウザで作る） */
-		og?: boolean;
 		/**
 		 * 開いたときにカーソルを末尾に置いてすぐ書けるようにするか。
 		 * 'end' は末尾までスクロール、'quiet' はスクロールしない（カレンダーの下に置くとき）
@@ -50,7 +48,6 @@
 		body,
 		rev,
 		existing,
-		og = true,
 		autofocus = false,
 		reveal = null,
 		onsaved,
@@ -88,32 +85,6 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const SAVE_DELAY = 800;
-	const OG_DELAY = 2000;
-
-	/** OGP 画像の生成は 1 回だけ試す（失敗しても次に開いたときにまた試す） */
-	let ogTried = false;
-
-	/** 本文のあるページに OGP 画像がなければ、Web Worker で作って R2 に保存する */
-	async function ensureOg(text: string, force = false) {
-		if ((og && !force) || ogTried || !text.trim()) return;
-		ogTried = true;
-		// new URL(…, import.meta.url) の形にすると Vite はクライアント側だけに Worker を出力する
-		// （?worker の import だと SSR 側にも wasm が入り、Worker のサイズが 3MB 増える）
-		const worker = new Worker(new URL('../og/worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'og'
-		});
-		worker.addEventListener(
-			'message',
-			(event: MessageEvent<{ ok: boolean; error?: string }>) => {
-				worker.terminate();
-				if (!event.data.ok) console.warn('OGP 画像を作れませんでした', event.data.error);
-			},
-			{ once: true }
-		);
-		// oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker の postMessage に targetOrigin はない
-		worker.postMessage({ title: currentTitle });
-	}
 
 	function schedule() {
 		status = 'dirty';
@@ -151,7 +122,6 @@
 				lastSaved = text;
 				status = view.state.doc.toString() === text ? 'saved' : 'dirty';
 				onsaved?.();
-				void ensureOg(text);
 				const links = linkKeys(text);
 				if (!sameSet(links, lastLinks)) {
 					lastLinks = links;
@@ -315,7 +285,7 @@
 
 	/**
 	 * 名前を変えたあとに呼ぶ。以後の保存先を新しい名前にし、
-	 * 本文中の自分自身へのリンクも書き換え、新しい名前の OGP 画像を作る
+	 * 本文中の自分自身へのリンクも書き換える
 	 */
 	export function renamed(to: string, fromKey: string) {
 		currentTitle = to;
@@ -331,8 +301,6 @@
 			});
 			if (changes.length > 0) view.dispatch({ changes });
 		}
-		ogTried = false;
-		setTimeout(() => void ensureOg(view?.state.doc.toString() ?? '', true), OG_DELAY);
 	}
 
 	/** 本文にカーソルを置く */
@@ -405,12 +373,8 @@
 			editor.contentDOM.focus({ preventScroll: autofocus === 'quiet' });
 		}
 
-		// 前から本文があるのに画像がないページ（移行したページなど）は、開いたときに少し待ってから作る
-		const ogTimer = setTimeout(() => void ensureOg(body), OG_DELAY);
-
 		window.addEventListener('pagehide', flush);
 		return () => {
-			clearTimeout(ogTimer);
 			clearTimeout(cardTimer);
 			clearTimeout(noticeTimer);
 			window.removeEventListener('pagehide', flush);

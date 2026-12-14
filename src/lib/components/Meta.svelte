@@ -6,15 +6,18 @@
 		/** ページのタイトル（サイト名は自動で付く）。省略するとサイト名だけ */
 		title?: string;
 		description?: string;
-		/** OGP 画像のパス（/og.png や /og/ページ名.png） */
-		image?: string;
+		/** OGP 画像（カード一覧のサムネと同じもの）。無いページとトップ・カレンダーはアバター */
+		image?: string | null;
 		type?: 'website' | 'article';
 	};
-	let { title, description, image = '/og.png', type = 'article' }: Props = $props();
+	let { title, description, image = null, type = 'article' }: Props = $props();
+
+	/** 画像のないときに出すアバター（static/avatar.jpg、正方形） */
+	const AVATAR = { src: '/avatar.jpg', size: '400' };
 
 	const fullTitle = $derived(title ? `${title} - ${SITE_NAME}` : SITE_NAME);
 	const url = $derived(page.url.origin + page.url.pathname);
-	const imageUrl = $derived(new URL(image, page.url.origin).href);
+	const imageUrl = $derived(new URL(image ?? AVATAR.src, page.url.origin).href);
 </script>
 
 <svelte:head>
@@ -30,9 +33,12 @@
 	<meta property="og:site_name" content={SITE_NAME} />
 	<meta property="og:type" content={type} />
 	<meta property="og:image" content={imageUrl} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta name="twitter:card" content="summary_large_image" />
+	{#if !image}
+		<meta property="og:image:width" content={AVATAR.size} />
+		<meta property="og:image:height" content={AVATAR.size} />
+	{/if}
+	<!-- 大きな画像ではなく、右（X では左）に小さな画像が付くカード。画像は本文のものなので形がまちまち -->
+	<meta name="twitter:card" content="summary" />
 	<meta name="twitter:site" content={TWITTER_SITE} />
 	<meta name="twitter:title" content={title ?? SITE_NAME} />
 	<meta name="twitter:image" content={imageUrl} />

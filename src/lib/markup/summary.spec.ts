@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarize } from './summary.ts';
+import { HEAD_CHARS, headOf, summarize } from './summary.ts';
 
 describe('summarize', () => {
 	it('記号を剥がして 1 行にする', () => {
@@ -17,5 +17,19 @@ describe('summarize', () => {
 	it('URL は本文から消し、長い本文は省略する', () => {
 		expect(summarize('読む https://example.com/x 面白い').text).toBe('読む 面白い');
 		expect(summarize('あ'.repeat(200), 10).text).toBe(`${'あ'.repeat(10)}…`);
+	});
+});
+
+describe('headOf（カードと OGP の画像を探す範囲）', () => {
+	it('D1 の substr と同じく、絵文字も 1 文字と数える', () => {
+		const head = headOf('😀'.repeat(HEAD_CHARS + 10));
+		expect(Array.from(head)).toHaveLength(HEAD_CHARS);
+		expect(head).toBe('😀'.repeat(HEAD_CHARS));
+	});
+
+	it('冒頭より後ろの画像は拾わない（カード一覧のサムネと同じ）', () => {
+		const body = `${'あ'.repeat(HEAD_CHARS)}\n![](/files/img/a.webp)`;
+		expect(summarize(headOf(body)).image).toBeNull();
+		expect(summarize(headOf(`![](/files/img/a.webp)\n${body}`)).image).toBe('/files/img/a.webp');
 	});
 });

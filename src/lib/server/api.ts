@@ -3,10 +3,8 @@ import { csrf } from 'hono/csrf';
 import { HTTPException } from 'hono/http-exception';
 import { titleKey, titleProblem } from '../title.ts';
 import { cardKey } from '../markup/index.ts';
-import { loadGoogleFont } from '../og/font.ts';
 import { fetchXPost, parseStatusUrl } from '../x-post.ts';
 import { isDateTitle, todayTitle } from './date.ts';
-import { ogObjectKey } from './og.ts';
 import {
 	appendToPage,
 	deletePage,
@@ -27,7 +25,6 @@ import { loadSearch } from './views.ts';
 type Env = { Bindings: Cloudflare.Env };
 
 const MAX_BODY_CHARS = 500_000;
-const MAX_OG_BYTES = 1_000_000;
 /** 貼り付けた画像（ブラウザで WebP にしたもの。GIF はそのまま） */
 const MAX_UPLOAD_BYTES = 10_000_000;
 const UPLOAD_TYPES: Record<string, string> = {
@@ -40,7 +37,6 @@ const UPLOAD_TYPES: Record<string, string> = {
 const SYNC_PAGE_SIZE = 200;
 /** 1 回に聞けるリンクカードの数 */
 const MAX_CARD_URLS = 30;
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {
 	// JSON 以外を受け付けない → クロスオリジンからは必ずプリフライトになり CSRF を防げる
@@ -91,34 +87,6 @@ export const api = new Hono<Env>()
 	.get('/search', async (c) => {
 		const limit = Math.min(Math.max(Number(c.req.query('limit')) || 8, 1), 20);
 		return c.json(await loadSearch(c.env.DB, c.req.query('q') ?? '', limit));
-	})
-	// OGP 画像用のフォント（ブラウザで作るときに使う。Google Fonts から TTF のサブセットを中継）
-	.get('/og/font', async (c) => {
-		const weight = c.req.query('weight') === '700' ? 700 : 400;
-		const text = (c.req.query('text') ?? '').slice(0, 300);
-		if (!text) throw new HTTPException(400, { message: 'text required' });
-		const font = await loadGoogleFont(text, weight);
-		return c.body(font, 200, {
-			'content-type': 'font/ttf',
-			'cache-control': 'private, max-age=86400'
-		});
-	})
-	// ブラウザで作った OGP 画像を保存する
-	.put('/og', async (c) => {
-		if (c.req.header('content-type') !== 'image/png') {
-			throw new HTTPException(415, { message: 'image/png only' });
-		}
-		const title = c.req.query('title') ?? '';
-		if (!titleKey(title)) throw new HTTPException(400, { message: 'title required' });
-		const png = new Uint8Array(await c.req.arrayBuffer());
-		if (png.byteLength > MAX_OG_BYTES) throw new HTTPException(413, { message: 'too large' });
-		if (!PNG_SIGNATURE.every((b, i) => png[i] === b)) {
-			throw new HTTPException(400, { message: 'not a png' });
-		}
-		await c.env.MEDIA.put(ogObjectKey(title), png, {
-			httpMetadata: { contentType: 'image/png' }
-		});
-		return c.json({ ok: true });
 	})
 	// リンクカードの中身（エディタのライブプレビュー用）。無いものはここで取りに行って保存する
 	.post('/cards', async (c) => {
@@ -181,8 +149,6 @@ export const api = new Hono<Env>()
 		const title = str(data.title, 'title');
 		if (!titleKey(title)) throw new HTTPException(400, { message: 'empty title' });
 		if (!(await deletePage(c.env.DB, titleKey(title)))) return c.json({ error: 'not found' }, 404);
-		// OGP 画像も使われなくなる
-		await c.env.MEDIA.delete(ogObjectKey(title));
 		return c.json({ deleted: true });
 	})
 	// ページの名前を変える（ほかのページのリンクも書き換える）
@@ -198,10 +164,6 @@ export const api = new Hono<Env>()
 		if (problem) throw new HTTPException(400, { message: problem });
 		const result = await renamePage(c.env.DB, { from, to });
 		if (!result.ok) return c.json({ error: result.reason }, 409);
-		// 古い名前の OGP 画像は使われなくなる（新しい名前の画像は次に開いたときに作られる）
-		if (titleKey(from) !== titleKey(result.title)) {
-			await c.env.MEDIA.delete(ogObjectKey(from));
-		}
 		return c.json(result);
 	})
 	// トップの先頭に固定する・外す（{ title, pinned }）

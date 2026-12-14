@@ -3,17 +3,12 @@
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import OnThisDay from '#lib/components/OnThisDay.svelte';
-	import { titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
-<Meta
-	title={data.title}
-	description={data.description}
-	image={data.exists ? `/og${titleToPath(data.title)}.png` : '/og.png'}
-/>
+<Meta title={data.title} description={data.description} image={data.image} />
 
 <div class="container">
 	<article>

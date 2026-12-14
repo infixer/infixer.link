@@ -7,16 +7,16 @@
 
 ## 構成
 
-|                            |                                                                                                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                                                |
-| API                        | Hono（`/api/*`、編集ホストのみ）                                                                                  |
-| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ、`link_cards` はリンクカードの中身）                   |
-| 画像                       | R2（`infixer-link-media`）。本文の画像は `files/…`、OGP 画像は `og/…`。本文の画像は `files.infixer.link` から配る |
-| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー                              |
-| 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）                                       |
-| CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                                              |
-| Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的）                          |
+|                            |                                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| ランタイム                 | Cloudflare Workers（SvelteKit + adapter-cloudflare v10、`cf` CLI）                              |
+| API                        | Hono（`/api/*`、編集ホストのみ）                                                                |
+| DB                         | D1（`pages` が一次データ、`links` は本文から作る派生データ、`link_cards` はリンクカードの中身） |
+| 画像                       | R2（`infixer-link-media`）。本文の画像は `files/…` に置き、`files.infixer.link` から配る        |
+| エディタ                   | CodeMirror 6（編集ホストだけで読み込む）。カーソル行だけ記法を見せるライブプレビュー            |
+| 日付                       | Temporal（Workers はネイティブ、Node の開発サーバーとテストだけポリフィル）                     |
+| CSS                        | 素の CSS。`@layer` とトークンで管理（ルールは `src/app.css` の先頭）                            |
+| Lint / Format / 型チェック | [rsvelte](https://baseballyama.github.io/rsvelte/)（oxlint・oxfmt・tsrs ベース。実験的）        |
 
 ```
 src/
@@ -37,7 +37,7 @@ src/
   routes/(public)/     公開ページ（csr = false）
   routes/__edit/       編集ページ
 migrations/            D1 のスキーマ
-scripts/               手元で動かすコマンド（移行・OGP 画像とリンクカードのまとめて作成・アイコン・vault への同期）
+scripts/               手元で動かすコマンド（移行・リンクカードのまとめて作成・アイコン・vault への同期）
 obsidian-plugin/       Obsidian から vault への同期を動かすプラグイン
 docs/                  設計（手元の vault との同期）
 ```
@@ -68,7 +68,7 @@ docs/                  設計（手元の vault との同期）
 - 箇条書きの行で Enter を押すと、次の行も同じ深さの箇条書きになる（番号は 1 つ進み、`- [ ]` も続く）。中身のない項目で Enter を押すと 1 段浅くなり、いちばん浅ければ箇条書きを抜ける。記号を付けずに改行したいときは Shift+Enter（字下げはそのまま）。候補が出ているときの Enter は候補を選ぶ
 - 本文で範囲を選んで `[` を押すと、その文字がリンク（`[[…]]`）になる（Cosense と同じ。日本語入力中の「でも同じ）
 - 編集画面でタイトルをクリックすると名前を変えられる（Enter で確定、Esc で取り消し）。ほかのページの `[[旧名]]` と `#旧名` も新しい名前に書き換わる（コードの中は除く）。日付のページは変えられない。公開側の古い URL は 404 になる
-- `/calendar` `/search` `/og` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
+- `/calendar` `/search` `/api` `/__edit` で始まるタイトルのページは URL が衝突するので作らない
 - ヘッダー右端の太陽・月でテーマを固定できる（infixer.net と同じ 3 状態。どちらも押していなければシステムの設定に従い、押しているほうをもう一度押すと戻る）。選んだものはクッキー `theme`（Domain `infixer.link`、公開・編集で共通、1 年）に入り、サーバーが `<html data-theme>` に書き出す。色は `app.css` のトークンが `light-dark()` で持っているので `color-scheme` を変えるだけ。公開側は JS がないのでただのフォーム（`POST /theme` → 元のページへ 303）で、ページが読み込み直される。編集側はその場で切り替わる
 - 編集ホストのトップで、カード右上のピンを押すとピン留めできる（マウスでは触れたときだけ出る）。ピン留めしたカードは公開側でもトップの 1 ページ目の先頭に、ピンした順に並ぶ（2 ページ目以降には出ない）。印（色・枠・「ピン留め」）はトップの一覧だけで、関連ページなどのカードには付かない。中身は `pages.pinned_at`（ピンした時刻）
 - 日付ページの下に「n年前の今日」（同じ月日の過去 30 年分のうち、ページがあるもの）
@@ -77,15 +77,13 @@ docs/                  設計（手元の vault との同期）
 - 編集ホストはホーム画面に追加できる（PWA。`static/manifest.webmanifest`）
 - ファビコン（`static/favicon.ico`、丸く切り抜いたアバター）と PWA のアイコンは `node scripts/pwa-icons.ts` で `static/avatar.jpg` から作る
 
-## OGP 画像
+## OGP
 
-infixer.net と同じデザイン（暗い背景の中央にタイトル、左下にアバター、右下にドメイン）。
+小さな画像の付くカード（`twitter:card` は `summary`）。画像は作らず、本文にあるものを使う。
 
-- Workers の無料プランは CPU 10ms までなので、サーバーでは作らない。編集画面でページを保存（または画像のないページを開く）と、ブラウザの Web Worker が satori + resvg で作り、R2 に保存する
-- 公開側の `og:image` は `/og/ページ名.png`。まだ画像がなければ共通画像 `static/og.png` に転送
-- フォントは Noto Sans JP（Google Fonts からタイトルの文字だけを `/api/og/font` 経由で取得）
-- デザインは `src/lib/og/template.ts`。変えたら `OG_VERSION`（`src/lib/og/constants.ts`）を上げると、開いたページから作り直される。共通画像は `pnpm og:default` で作り直す
-- まだ開いていないページの分は `node scripts/og-backfill.ts [--local] [--dry-run]` で手元でまとめて作って R2 に置ける（Cosense から移した 2,112 ページ分はこれで作った）
+- `og:image` はカード一覧のサムネと同じもの（本文の冒頭 600 文字の中の最初の画像。アイコンは除く）。`files/…` は `files.infixer.link` の URL にする
+- 画像のないページと、トップ・カレンダーはアバター（`static/avatar.jpg`、400px の正方形）
+- 本文の画像は形がまちまちなので、大きなカード（`summary_large_image`）にはしない
 
 ## 本文の画像
 
@@ -134,7 +132,6 @@ node scripts/import-cosense.ts preview <dir> <title>     # 1 ページの変換�
 | ---------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /api/titles?q=`         | タイトル補完                                                                           |
 | `GET /api/search?q=`         | キーワード検索（検索窓の候補）                                                         |
-| `PUT /api/og?title=`         | OGP 画像（PNG）を保存                                                                  |
 | `PUT /api/files?name=`       | 画像（`<32桁の16進>.webp` など、10MB まで）を R2 の `files/img/` に保存                |
 | `POST /api/cards`            | `{ urls }` のリンクカードの中身（無いものは取りに行く）                                |
 | `GET /api/x?url=`            | X のポストの中身                                                                       |

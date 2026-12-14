@@ -101,7 +101,6 @@
 				body={data.body}
 				rev={data.rev}
 				existing={data.existing}
-				og={data.og}
 				autofocus={!data.exists || data.daily ? 'end' : false}
 				reveal={browser ? anchorKey(page.url.hash) : null}
 				onlinkschange={invalidateAll}

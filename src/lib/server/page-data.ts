@@ -1,6 +1,6 @@
 import type { Card, PastDay, TwoHopGroup } from '../cards.ts';
 import { cardUrls, parseSource, renderTokens } from '../markup/index.ts';
-import { summarize } from '../markup/summary.ts';
+import { headOf, summarize } from '../markup/summary.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 import { toCard } from './cards.ts';
 import { mediaUrl } from './media.ts';
@@ -15,6 +15,8 @@ export type PageData = {
 	html: string;
 	/** 本文の冒頭（meta description・OGP 用） */
 	description: string;
+	/** OGP 画像。カード一覧のサムネと同じもの（本文の冒頭の最初の画像） */
+	image: string | null;
 	body: string;
 	rev: string | null;
 	/** 更新日（2026/12/11） */
@@ -70,11 +72,14 @@ export async function loadPage(
 		});
 	}
 
+	const image = page ? summarize(headOf(page.body)).image : null;
+
 	return {
 		title: page?.title ?? requested,
 		exists: page !== null,
 		html: rendered,
 		description: page ? summarize(page.body, 120).text : '',
+		image: image && mediaUrl(image),
 		body: page?.body ?? '',
 		rev: page?.rev ?? null,
 		updated: page ? formatDate(page.updated_at) : null,
