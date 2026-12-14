@@ -5,7 +5,10 @@ import { formatDate } from './date.ts';
 import { mediaUrl } from './media.ts';
 
 export function toCard(row: CardRow): Card {
-	const { text, image } = summarize(row.head);
+	const summary = summarize(row.head);
+	// pages.image がまだ無い（NULL）ページだけ、本文の冒頭から探したものを使う
+	const image = row.image === null ? summary.image : row.image || null;
+	const text = summary.text;
 	return {
 		title: row.title,
 		excerpt: text,

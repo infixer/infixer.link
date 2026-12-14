@@ -1,5 +1,5 @@
 import { extractLinks } from '../markup/index.ts';
-import { HEAD_CHARS } from '../markup/summary.ts';
+import { firstImage, HEAD_CHARS } from '../markup/summary.ts';
 import { renameLinks } from '../markup/rename.ts';
 import { normalizeTitle, titleKey } from '../title.ts';
 
@@ -11,10 +11,12 @@ export type PageRow = {
 	rev: string;
 	created_at: number;
 	updated_at: number;
+	/** 本文の最初の画像（NULL はまだ求めていない、'' は画像なし） */
+	image: string | null;
 };
 
-/** カード表示用の行（head は本文の冒頭。要約は cards.ts で作る） */
-export type CardRow = { title: string; updated_at: number; head: string };
+/** カード表示用の行（head は本文の冒頭、image は pages.image。要約は cards.ts で作る） */
+export type CardRow = { title: string; updated_at: number; head: string; image: string | null };
 
 export type TwoHopRows = {
 	via: { title: string; exists: boolean };
@@ -38,8 +40,9 @@ const DAILY_GLOB = '[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9]';
 /** 2-hop は 1 グループ 20 件・合わせて 400 行まで（Workers 無料プランの CPU 10ms に収めるため） */
 const TWO_HOP_PER_GROUP = 20;
 const TWO_HOP_ROWS = 400;
-/** カードの要約に使う本文の冒頭 */
-const HEAD = (alias: string) => `substr(${alias}body, 1, ${HEAD_CHARS}) AS head`;
+/** カードに要るもの（本文の冒頭と、最初の画像） */
+const HEAD = (alias: string) =>
+	`substr(${alias}body, 1, ${HEAD_CHARS}) AS head, ${alias}image AS image`;
 
 /**
  * ページ表示に必要なものを 1 往復で取る。
@@ -115,7 +118,12 @@ export async function getPageView(
 			groups.set(row.via_key, group);
 		}
 		if (group.pages.length < TWO_HOP_PER_GROUP) {
-			group.pages.push({ title: row.title, updated_at: row.updated_at, head: row.head });
+			group.pages.push({
+				title: row.title,
+				updated_at: row.updated_at,
+				head: row.head,
+				image: row.image
+			});
 		}
 	}
 
@@ -163,13 +171,22 @@ export async function savePage(
 	const [upsert] = await db.batch([
 		db
 			.prepare(
-				`INSERT INTO pages (key, title, body, rev, created_at, updated_at)
-				 VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+				`INSERT INTO pages (key, title, body, rev, created_at, updated_at, image)
+				 VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?7)
 				 ON CONFLICT (key) DO UPDATE SET
-				   body = excluded.body, rev = excluded.rev, updated_at = excluded.updated_at
+				   body = excluded.body, rev = excluded.rev, updated_at = excluded.updated_at,
+				   image = excluded.image
 				 WHERE pages.rev = ?6`
 			)
-			.bind(key, title, input.body, rev, Date.now(), input.baseRev ?? ''),
+			.bind(
+				key,
+				title,
+				input.body,
+				rev,
+				Date.now(),
+				input.baseRev ?? '',
+				firstImage(input.body) ?? ''
+			),
 		...replaceLinks(db, key, rev, input.body)
 	]);
 	if (upsert.meta.changes === 1) return { ok: true, rev };
@@ -213,8 +230,15 @@ export async function appendToPage(
 		db.prepare('SELECT body FROM pages WHERE key = ?1 AND rev = ?2').bind(key, rev)
 	]);
 	const body = (selected.results[0] as { body: string } | undefined)?.body;
-	// 直後に別の保存が割り込んでいたら、そちらがリンクを更新済み
-	if (body !== undefined) await db.batch(replaceLinks(db, key, rev, body));
+	// 直後に別の保存が割り込んでいたら、そちらがリンクと画像を更新済み
+	if (body !== undefined) {
+		await db.batch([
+			db
+				.prepare('UPDATE pages SET image = ?3 WHERE key = ?1 AND rev = ?2')
+				.bind(key, rev, firstImage(body) ?? ''),
+			...replaceLinks(db, key, rev, body)
+		]);
+	}
 	return { rev };
 }
 

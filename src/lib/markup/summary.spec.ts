@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEAD_CHARS, headOf, summarize } from './summary.ts';
+import { firstImage, summarize } from './summary.ts';
 
 describe('summarize', () => {
 	it('記号を剥がして 1 行にする', () => {
@@ -20,16 +20,27 @@ describe('summarize', () => {
 	});
 });
 
-describe('headOf（カードと OGP の画像を探す範囲）', () => {
-	it('D1 の substr と同じく、絵文字も 1 文字と数える', () => {
-		const head = headOf('😀'.repeat(HEAD_CHARS + 10));
-		expect(Array.from(head)).toHaveLength(HEAD_CHARS);
-		expect(head).toBe('😀'.repeat(HEAD_CHARS));
+describe('firstImage（カードのサムネと OGP の画像）', () => {
+	it('本文のどこにあっても、いちばん最初の画像を拾う', () => {
+		const body = `${'あ'.repeat(5000)}\n![図](/files/img/a.webp)\n![](/files/img/b.webp)`;
+		expect(firstImage(body)).toBe('/files/img/a.webp');
 	});
 
-	it('冒頭より後ろの画像は拾わない（カード一覧のサムネと同じ）', () => {
-		const body = `${'あ'.repeat(HEAD_CHARS)}\n![](/files/img/a.webp)`;
-		expect(summarize(headOf(body)).image).toBeNull();
-		expect(summarize(headOf(`![](/files/img/a.webp)\n${body}`)).image).toBe('/files/img/a.webp');
+	it('アイコンは飛ばす（https のアイコンも）', () => {
+		const body =
+			'![me.icon](/files/gyazo/me.webp) ![x.icon](https://e.com/x.png)\n![](/files/img/a.webp)';
+		expect(firstImage(body)).toBe('/files/img/a.webp');
+		expect(firstImage('![me.icon](/files/gyazo/me.webp) だけ')).toBeNull();
+	});
+
+	it('直に書いた画像の URL と ![]() は、先に書いたほう', () => {
+		expect(firstImage('https://e.com/a.png\n![](/files/img/b.webp)')).toBe('https://e.com/a.png');
+		expect(firstImage('![](/files/img/b.webp)\nhttps://e.com/a.png')).toBe('/files/img/b.webp');
+	});
+
+	it('リンクカード（画像でない URL だけの行）は数えない', () => {
+		expect(firstImage('https://github.com/infixer/infixer.link\n![](/files/img/a.webp)')).toBe(
+			'/files/img/a.webp'
+		);
 	});
 });
