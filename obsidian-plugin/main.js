@@ -1,7 +1,7 @@
 /**
  * Obsidian から手元の同期（scripts/sync.ts）を動かすだけのプラグイン。
  * 左のリボンのボタンと、コマンドパレットの「ガーデンと同期」から呼ぶ。
- * vault の .obsidian/plugins/infixer-sync/ にこのフォルダの中身を置く（README の「手元の vault への同期」）。
+ * vault の .obsidian/plugins/infixer-sync/ にこのフォルダの中身を置く（docs/operations.md の「手元の vault（Obsidian）への同期」）。
  */
 const { Notice, Plugin } = require('obsidian');
 const { execFile } = require('node:child_process');
