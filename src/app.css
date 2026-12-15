@@ -142,6 +142,17 @@
 		overflow-wrap: anywhere;
 	}
 
+	/*
+	 * 見出しは日本語の文節の切れ目で折り返し（auto-phrase。html の lang="ja" で効く）、行の長さもそろえる（balance）。
+	 * 1 行に収まらない長い文節は overflow-wrap で途中でも折る。対応していないブラウザーはいつもどおり折り返す。
+	 * 編集中のタイトル（contenteditable）は、打つたびに折り返しが動かないよう外す
+	 */
+	:where(h1, h2, h3, h4):where(:not([contenteditable])) {
+		word-break: auto-phrase;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+	}
+
 	:where(button) {
 		font: inherit;
 		color: inherit;
