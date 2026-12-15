@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { SITE_NAME, TWITTER_SITE } from '../config.ts';
+	import { SITE_DESCRIPTION, SITE_NAME, TWITTER_SITE } from '../config.ts';
 
 	type Props = {
 		/** ページのタイトル（サイト名は自動で付く）。省略するとサイト名だけ */
 		title?: string;
+		/** 検索結果やリンクのカードに出る説明。省略するか空なら、サイトの説明 */
 		description?: string;
 		/** OGP 画像（カード一覧のサムネと同じもの）。無いページとトップ・カレンダーはアバター */
 		image?: string | null;
@@ -16,6 +17,7 @@
 	const AVATAR = { src: '/avatar.jpg', size: '400' };
 
 	const fullTitle = $derived(title ? `${title} - ${SITE_NAME}` : SITE_NAME);
+	const summary = $derived(description || SITE_DESCRIPTION);
 	const url = $derived(page.url.origin + page.url.pathname);
 	const imageUrl = $derived(new URL(image ?? AVATAR.src, page.url.origin).href);
 </script>
@@ -23,11 +25,9 @@
 <svelte:head>
 	<title>{fullTitle}</title>
 	<link rel="canonical" href={url} />
-	{#if description}
-		<meta name="description" content={description} />
-		<meta property="og:description" content={description} />
-		<meta name="twitter:description" content={description} />
-	{/if}
+	<meta name="description" content={summary} />
+	<meta property="og:description" content={summary} />
+	<meta name="twitter:description" content={summary} />
 	<meta property="og:url" content={url} />
 	<meta property="og:title" content={title ?? SITE_NAME} />
 	<meta property="og:site_name" content={SITE_NAME} />

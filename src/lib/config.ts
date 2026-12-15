@@ -1,5 +1,9 @@
 export const SITE_NAME = 'infixer.link';
 
+/** サイトの説明（トップと、本文から説明を作れないページの meta description） */
+export const SITE_DESCRIPTION =
+	'infixer の、知識をとにかく溜めまくる場所。日々の日記と、そこからつながるメモ。';
+
 /** 日付ページの「今日」を決めるタイムゾーン */
 export const TIME_ZONE = 'Asia/Tokyo';
 

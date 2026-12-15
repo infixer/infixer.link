@@ -7,7 +7,11 @@
 	let { data }: PageProps = $props();
 </script>
 
-<Meta title={data.month.label} type="website" />
+<Meta
+	title={data.month.label}
+	description="{data.month.label}の日記（日付ごとのページ）のカレンダー。"
+	type="website"
+/>
 
 <div class="container container--wide calendar-page">
 	<MonthCalendar month={data.month} />
