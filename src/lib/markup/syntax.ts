@@ -10,8 +10,12 @@ type Options = {
 	anchor: (key: string) => string;
 };
 
-/** 描くときの env。anchored は id を付け終えたリンク先のキー（同じ先へのリンクは最初の 1 つだけに付ける） */
-type RenderEnv = RenderOptions & { anchored?: Set<string> };
+/**
+ * 描くときの env（1 回描くごとに作り直す）。
+ * - anchored：id を付け終えたリンク先のキー（同じ先へのリンクは最初の 1 つだけに付ける）
+ * - imaged：最初の画像を描き終えた
+ */
+type RenderEnv = RenderOptions & { anchored?: Set<string>; imaged?: boolean };
 
 type InlineRule = (state: StateInline, silent: boolean) => boolean;
 
@@ -185,21 +189,32 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 		return defaultLinkOpen(tokens, idx, opts, env, self);
 	};
 
-	// 画像は遅延読み込み
+	/*
+	 * 画像。最初の 1 枚（アイコンを除く）は開いてすぐ見えることが多く、ページでいちばん大きな
+	 * 要素（LCP）になりやすいので、遅延読み込みにせず先に取らせる。ほかは遅延読み込み。
+	 * よそのサイトの画像に、どこから見に来たか（Referer）は送らない（リンクカードの画像と同じ）
+	 */
 	const defaultImage = md.renderer.rules.image!;
 	md.renderer.rules.image = (tokens, idx, opts, env, self) => {
 		const token = tokens[idx];
+		const renderEnv = (env ?? {}) as RenderEnv;
 		const src = String(token.attrGet('src') ?? '');
-		const media = (env as RenderOptions | undefined)?.media;
-		if (src && media) token.attrSet('src', media(src));
-		token.attrSet('loading', 'lazy');
-		token.attrSet('decoding', 'async');
+		if (src && renderEnv.media) token.attrSet('src', renderEnv.media(src));
 		// Cosense のアイコン（![名前.icon](…)）は、読み上げで「.icon」まで読まれないよう名前だけを alt にする
 		const name = iconName(self.renderInlineAsText(token.children ?? [], opts, env));
-		if (name !== null && token.children?.length === 1) {
-			token.children[0].content = name;
+		const icon = name !== null && token.children?.length === 1;
+		if (icon) {
+			token.children![0].content = name;
 			token.attrJoin('class', 'icon');
 		}
+		if (!icon && !renderEnv.imaged) {
+			renderEnv.imaged = true;
+			token.attrSet('fetchpriority', 'high');
+		} else {
+			token.attrSet('loading', 'lazy');
+		}
+		token.attrSet('decoding', 'async');
+		token.attrSet('referrerpolicy', 'no-referrer');
 		return defaultImage(tokens, idx, opts, env, self);
 	};
 }

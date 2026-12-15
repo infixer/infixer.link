@@ -2,6 +2,7 @@
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
 	import Meta from '#lib/components/Meta.svelte';
+	import { isoDate } from '#lib/calendar.ts';
 	import OnThisDay from '#lib/components/OnThisDay.svelte';
 	import type { PageProps } from './$types';
 
@@ -14,7 +15,7 @@
 	<article>
 		<header class="page-header">
 			<h1>{data.title}</h1>
-			{#if data.updated}<time>{data.updated}</time>{/if}
+			{#if data.updated}<time datetime={isoDate(data.updated)}>{data.updated}</time>{/if}
 		</header>
 
 		{#if data.daily}

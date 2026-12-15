@@ -14,7 +14,8 @@
 		</nav>
 	</header>
 
-	<table>
+	<!-- 表の名前は月の見出し（2026年12月） -->
+	<table aria-labelledby="calendar-title">
 		<thead>
 			<tr>
 				{#each WEEKDAYS as name, i (name)}

@@ -14,6 +14,9 @@
 	};
 	let { cards, prevHref, nextHref, editable = false }: Props = $props();
 
+	/** 開いてすぐ見える分（スマホで 2 列 × 4 段ほど）のカードの画像は、遅延読み込みにしない */
+	const EAGER = 8;
+
 	/** うまくいかなかったときのお知らせ（読み上げにも伝える） */
 	let message = $state('');
 
@@ -53,11 +56,11 @@
 
 {#if editable}
 	<p class="message" role="status">{message}</p>
-	<CardGrid {cards} onpin={pin} ondelete={remove}>
+	<CardGrid {cards} eager={EAGER} onpin={pin} ondelete={remove}>
 		{#snippet first()}<NewPageCard />{/snippet}
 	</CardGrid>
 {:else if cards.length > 0}
-	<CardGrid {cards} />
+	<CardGrid {cards} eager={EAGER} />
 {:else}
 	<p class="empty">まだページがありません</p>
 {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { isoDate } from '../calendar.ts';
 	import type { Card } from '../cards.ts';
 	import { linkHref, titleToPath } from '../title.ts';
 
@@ -9,6 +10,11 @@
 		anchor?: string;
 		/** 先頭に置く要素（「新しいページ」カードなど） */
 		first?: Snippet;
+		/**
+		 * 先頭から何枚のカードの画像をすぐ読むか（開いてすぐ見える分）。残りは遅延読み込み。
+		 * ページの下のほうに出る一覧（被リンクなど）は 0 のまま
+		 */
+		eager?: number;
 		/** ピン留めのボタンを出す（編集側のトップ）。押すと、ピン留めする・外す */
 		// oxlint-disable-next-line eslint/no-unused-vars -- 型の中の引数名
 		onpin?: (title: string, pinned: boolean) => Promise<void>;
@@ -16,7 +22,7 @@
 		// oxlint-disable-next-line eslint/no-unused-vars -- 型の中の引数名
 		ondelete?: (title: string) => Promise<void>;
 	};
-	let { cards, anchor, first, onpin, ondelete }: Props = $props();
+	let { cards, anchor, first, eager = 0, onpin, ondelete }: Props = $props();
 
 	/** 送っている最中のカード（二度押しを防ぐ） */
 	let busy: string | null = $state(null);
@@ -82,7 +88,7 @@
 
 <ul class="cards" class:pinnable={onpin} class:deletable={ondelete}>
 	{#if first}<li>{@render first()}</li>{/if}
-	{#each cards as card (card.title)}
+	{#each cards as card, i (card.title)}
 		<li>
 			<a
 				class="card"
@@ -99,14 +105,14 @@
 					<img
 						src={card.image}
 						alt=""
-						loading="lazy"
+						loading={i < eager ? undefined : 'lazy'}
 						decoding="async"
 						referrerpolicy="no-referrer"
 					/>
 				{:else if card.excerpt}
 					<span class="excerpt">{card.excerpt}</span>
 				{/if}
-				<time>{card.date}</time>
+				<time datetime={isoDate(card.date)}>{card.date}</time>
 			</a>
 			{#if onpin}
 				<!-- カードのリンクの中にボタンは置けないので、横に置いて右上に重ねる -->

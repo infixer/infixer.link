@@ -24,7 +24,8 @@
 	const todayPath = $derived(today ? titleToPath(today) : null);
 </script>
 
-<header class="site-header">
+<!-- editable：編集側（app.css がヘッダーの高さに合わせてスクロールの余白を変える） -->
+<header class="site-header" class:editable>
 	<a href="/" class="site-name">{SITE_NAME}</a>
 	<SearchBox {q} interactive={editable} />
 	<nav aria-label="メニュー">

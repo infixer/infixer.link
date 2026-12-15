@@ -7,6 +7,7 @@
 	import OnThisDay from '#lib/components/OnThisDay.svelte';
 	import RelatedLinks from '#lib/components/RelatedLinks.svelte';
 	import TitleField from '#lib/components/TitleField.svelte';
+	import { isoDate } from '#lib/calendar.ts';
 	import { SITE_NAME } from '#lib/config.ts';
 	import { anchorKey, titleKey, titleProblem, titleToPath } from '#lib/title.ts';
 	import type { PageProps } from './$types';
@@ -83,7 +84,7 @@
 				onrename={rename}
 				ondone={() => editor?.focus()}
 			/>
-			{#if data.updated}<time>{data.updated}</time>{/if}
+			{#if data.updated}<time datetime={isoDate(data.updated)}>{data.updated}</time>{/if}
 		</header>
 
 		{#if data.daily}

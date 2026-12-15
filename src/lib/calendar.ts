@@ -26,3 +26,8 @@ export type CalendarMonth = {
 	prevLabel: string;
 	nextLabel: string;
 };
+
+/** 表示用の日付（2026/12/15）を <time datetime> の値（2026-12-15）にする。形が違えば undefined（属性を付けない） */
+export function isoDate(text: string): string | undefined {
+	return /^\d{4}\/\d{2}\/\d{2}$/.test(text) ? text.replaceAll('/', '-') : undefined;
+}

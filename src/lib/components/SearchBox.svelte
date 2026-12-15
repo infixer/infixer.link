@@ -123,62 +123,65 @@
 
 <svelte:window onkeydown={onwindowkeydown} />
 
-<form role="search" action="/search" method="get" class="search" {onsubmit} {onfocusout}>
-	<input
-		bind:this={input}
-		{value}
-		{oninput}
-		{onkeydown}
-		onfocus={() => query && results.length > 0 && (open = true)}
-		name="q"
-		type="search"
-		placeholder={ready ? '検索・ページを開く（⌘K）' : '検索'}
-		aria-label="検索"
-		autocomplete="off"
-		enterkeyhint="search"
-		role={ready ? 'combobox' : undefined}
-		aria-expanded={ready ? open : undefined}
-		aria-controls={ready ? listId : undefined}
-		aria-autocomplete={ready ? 'list' : undefined}
-		aria-activedescendant={ready && active >= 0 ? `${listId}-${active}` : undefined}
-	/>
-	{#if open && items.length > 0}
-		<!-- クリックで入力欄のフォーカスが外れて候補が消えないようにする -->
-		<ul id={listId} role="listbox" aria-label="候補" onpointerdown={(e) => e.preventDefault()}>
-			{#each items as item, i (item.href)}
-				<li id="{listId}-{i}" role="option" aria-selected={i === active} class={item.kind}>
-					<a
-						href={item.href}
-						tabindex="-1"
-						onclick={(e) => {
-							e.preventDefault();
-							go(item.href);
-						}}
-					>
-						{#if item.result}
-							<span class="title">
-								{#each splitByWords(item.result.title, words) as part, j (j)}
-									{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
-								{/each}
-							</span>
-							{#if !item.result.titleHit && item.result.snippet}
-								<span class="snippet">
-									{#each splitByWords(item.result.snippet, words) as part, j (j)}
+<!-- 検索の目印は role="search" ではなく <search> 要素で付ける -->
+<search class="search">
+	<form action="/search" method="get" {onsubmit} {onfocusout}>
+		<input
+			bind:this={input}
+			{value}
+			{oninput}
+			{onkeydown}
+			onfocus={() => query && results.length > 0 && (open = true)}
+			name="q"
+			type="search"
+			placeholder={ready ? '検索・ページを開く（⌘K）' : '検索'}
+			aria-label="検索"
+			autocomplete="off"
+			enterkeyhint="search"
+			role={ready ? 'combobox' : undefined}
+			aria-expanded={ready ? open : undefined}
+			aria-controls={ready ? listId : undefined}
+			aria-autocomplete={ready ? 'list' : undefined}
+			aria-activedescendant={ready && active >= 0 ? `${listId}-${active}` : undefined}
+		/>
+		{#if open && items.length > 0}
+			<!-- クリックで入力欄のフォーカスが外れて候補が消えないようにする -->
+			<ul id={listId} role="listbox" aria-label="候補" onpointerdown={(e) => e.preventDefault()}>
+				{#each items as item, i (item.href)}
+					<li id="{listId}-{i}" role="option" aria-selected={i === active} class={item.kind}>
+						<a
+							href={item.href}
+							tabindex="-1"
+							onclick={(e) => {
+								e.preventDefault();
+								go(item.href);
+							}}
+						>
+							{#if item.result}
+								<span class="title">
+									{#each splitByWords(item.result.title, words) as part, j (j)}
 										{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
 									{/each}
 								</span>
+								{#if !item.result.titleHit && item.result.snippet}
+									<span class="snippet">
+										{#each splitByWords(item.result.snippet, words) as part, j (j)}
+											{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
+										{/each}
+									</span>
+								{/if}
+							{:else if item.kind === 'create'}
+								<span class="title">「{query}」を新しく作る</span>
+							{:else}
+								<span class="title">「{query}」をすべての本文から探す</span>
 							{/if}
-						{:else if item.kind === 'create'}
-							<span class="title">「{query}」を新しく作る</span>
-						{:else}
-							<span class="title">「{query}」をすべての本文から探す</span>
-						{/if}
-					</a>
-				</li>
-			{/each}
-		</ul>
-	{/if}
-</form>
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</form>
+</search>
 
 <style>
 	.search {
@@ -197,6 +200,13 @@
 		/* 入力欄の場所がわかるよう、枠は背景と 3:1 以上の濃さにする */
 		border: 1px solid var(--color-border-strong);
 		border-radius: 999px;
+	}
+
+	/* iPhone などは 16px 未満の入力欄を押すと画面を拡大するので、タッチの端末では 16px 以上にする */
+	@media (pointer: coarse) {
+		input {
+			font-size: max(1rem, 1em);
+		}
 	}
 
 	/* 目に見えるラベルの代わりなので、ブラウザ既定の薄い色にしない */

@@ -28,6 +28,25 @@ describe('renderHtml', () => {
 		expect(html).not.toContain('.icon"');
 	});
 
+	it('最初の画像だけ先に読み、ほかは遅延読み込みにする（アイコンは数えない）', () => {
+		const html = renderHtml(
+			'![me.icon](/files/gyazo/me.png)\n![1](/files/img/a.webp)\n![2](/files/img/b.webp)'
+		);
+		const imgs = html.match(/<img[^>]*>/g) ?? [];
+		expect(imgs).toHaveLength(3);
+		expect(imgs[0]).toContain('loading="lazy"');
+		expect(imgs[1]).toContain('fetchpriority="high"');
+		expect(imgs[1]).not.toContain('loading=');
+		expect(imgs[2]).toContain('loading="lazy"');
+		expect(imgs[2]).not.toContain('fetchpriority');
+		for (const img of imgs) expect(img).toContain('referrerpolicy="no-referrer"');
+	});
+
+	it('描くたびに最初の画像を数え直す', () => {
+		renderHtml('![1](/files/img/a.webp)');
+		expect(renderHtml('![1](/files/img/a.webp)')).toContain('fetchpriority="high"');
+	});
+
 	it('ふつうの画像の alt はそのまま', () => {
 		const html = renderHtml('![写真](/files/img/a.webp)');
 		expect(html).toContain('alt="写真"');

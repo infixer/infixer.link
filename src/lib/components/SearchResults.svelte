@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isoDate } from '../calendar.ts';
 	import type { SearchResult } from '../cards.ts';
 	import { splitByWords } from '../highlight.ts';
 	import { titleToPath } from '../title.ts';
@@ -37,7 +38,7 @@
 						{/each}
 					</p>
 				{/if}
-				<time>{r.date}</time>
+				<time datetime={isoDate(r.date)}>{r.date}</time>
 			</li>
 		{:else}
 			<li class="empty">見つかりませんでした。</li>

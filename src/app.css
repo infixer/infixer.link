@@ -97,6 +97,21 @@
 }
 
 @layer base {
+	/*
+	 * 上に止まっているヘッダー（.site-header）の下に、Tab で移ったフォーカスやページ内リンクの行き先が
+	 * 隠れないよう、ヘッダーの分だけ上を空けてスクロールする（WCAG 2.4.11）。
+	 * ヘッダーは公開側で 1 段（約 3.2rem）。編集側はリンクが多く、狭い画面では 2 段（約 5.8rem）になる
+	 */
+	:where(html) {
+		scroll-padding-block-start: 4rem;
+	}
+
+	@media (width < 32rem) {
+		:where(html:has(.site-header.editable)) {
+			scroll-padding-block-start: 6.5rem;
+		}
+	}
+
 	body {
 		font-family: var(--font-sans);
 		font-size: var(--text-base);
