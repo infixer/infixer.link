@@ -3,6 +3,7 @@ import type { Handle } from '@sveltejs/kit/hooks';
 import { dev } from '$app/env';
 import { EDIT_PREFIX, isEditHost } from '#lib/host.ts';
 import { verifyAccess } from '#lib/server/access.ts';
+import { httpsRedirect, setSecurityHeaders } from '#lib/server/security-headers.ts';
 import { readTheme, saveTheme } from '#lib/server/theme.ts';
 import { THEME_ACTION } from '#lib/theme.ts';
 
@@ -13,7 +14,14 @@ function isLocalEdit(hostname: string): boolean {
 	return dev && hostname === 'edit.localhost';
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (input) => {
+	const response = httpsRedirect(input.event.url) ?? (await route(input));
+	// https への転送・404・403・テーマの 303 も含め、Worker が返すすべての応答に付ける
+	setSecurityHeaders(response.headers, input.event.url);
+	return response;
+};
+
+const route: Handle = async ({ event, resolve }) => {
 	const { hostname, pathname } = event.url;
 	const editHost = isEditHost(hostname);
 
@@ -41,8 +49,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		transformPageChunk: ({ html }) => html.replace('%theme%', theme ?? 'system')
 	});
 
-	response.headers.set('x-content-type-options', 'nosniff');
-	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
 	if (editHost) {
 		response.headers.set('cache-control', 'private, no-store');
 		response.headers.set('x-robots-tag', 'noindex');
