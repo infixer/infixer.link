@@ -57,20 +57,32 @@ function segment(raw: string, reserve: number): string {
 	return truncate(s, MAX_NAME_BYTES - reserve);
 }
 
+/**
+ * フォルダの名前。.md で終わる名前は . を全角にする。
+ * ページのファイル（a.md）と、別のページ（a.md/x）のフォルダ（a.md/）が同じ名前にならないように
+ */
+function folder(raw: string): string {
+	const s = segment(raw, 0);
+	return /\.md$/i.test(s)
+		? truncate(s.slice(0, -3), MAX_NAME_BYTES - bytes('．md')) + `．${s.slice(-2)}`
+		: s;
+}
+
 /** タイトル → vault の中のファイルのパス（suffix は名前がぶつかったときに足す） */
 export function pageFile(title: string, suffix = ''): string {
 	const parts = title.split('/');
 	const last = parts.length - 1;
 	return (
 		parts
-			.map((p, i) => (i === last ? segment(p, bytes(`${suffix}.md`)) + suffix : segment(p, 0)))
+			.map((p, i) => (i === last ? segment(p, bytes(`${suffix}.md`)) + suffix : folder(p)))
 			.join('/') + '.md'
 	);
 }
 
 /**
  * 全ページのファイルを決める。全角にしたり切り詰めたりして名前がぶつかったら、後から作ったページ（id が大きい方）に
- * 「 (id)」を足す。macOS は大文字小文字を区別しないので、区別せずに比べる。
+ * 「 (id)」を足す。それもほかのページの名前とぶつかったら「 (id-2)」「 (id-3)」…と空いている名前まで進める。
+ * macOS は大文字小文字を区別しないので、区別せずに比べる。
  * LOCAL_ONLY の下に入るページは null（サーバーではそういうタイトルを作れないが、念のため）
  */
 export function assignFiles(pages: Pick<SyncPage, 'id' | 'title'>[]): Map<number, string | null> {
@@ -82,7 +94,9 @@ export function assignFiles(pages: Pick<SyncPage, 'id' | 'title'>[]): Map<number
 			files.set(page.id, null);
 			continue;
 		}
-		if (used.has(file.toLowerCase())) file = pageFile(page.title, ` (${page.id})`);
+		for (let n = 1; used.has(file.toLowerCase()); n++) {
+			file = pageFile(page.title, n === 1 ? ` (${page.id})` : ` (${page.id}-${n})`);
+		}
 		used.add(file.toLowerCase());
 		files.set(page.id, file);
 	}
