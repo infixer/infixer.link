@@ -65,6 +65,12 @@ pnpm test     # vitest
 
 ## デプロイ
 
+main に入ると GitHub Actions（`.github/workflows/deploy.yml`）が lint・型チェック・テスト・ビルドのあと本番へ反映する（プルリクエストでは予行演習まで）。
+鍵はリポジトリのシークレット `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`。
+D1 のマイグレーションも自動で当たるので、列や表を消すような戻せない変更は、コードが使わなくなってから別に出す。
+
+手元から反映するとき：
+
 ```sh
 pnpm exec cf auth login   # 初回のみ
 pnpm db:migrate:remote    # migrations/ を足したとき（コードより先に）

@@ -1,0 +1,57 @@
+# main に入ったら本番（infixer.link / edit.infixer.link）へ反映する。
+# プルリクエストでは、検査・テスト・ビルド・反映の予行演習（dry run）までを行う（鍵は使わない）。
+#
+# 必要なリポジトリのシークレット（Settings → Secrets and variables → Actions）
+#   CLOUDFLARE_API_TOKEN   Cloudflare の API トークン（「Edit Cloudflare Workers」のテンプレート + D1 の編集）
+#   CLOUDFLARE_ACCOUNT_ID  Cloudflare のアカウント ID
+name: Deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 反映が重ならないように、順番に 1 つずつ（途中で止めない）
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_SEND_TELEMETRY: 'false'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # 手元と同じ pnpm（pnpm-lock.yaml を作った版）
+      - run: npm install -g pnpm@12.16.1
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm check
+      - run: pnpm test
+
+      # 一度だけビルドし、同じものを予行演習と本番の両方に使う
+      - run: pnpm cf build
+      - run: pnpm cf deploy --prebuilt --dry-run
+
+      # ここから本番。main への push（マージ）のときだけ、このリポジトリでだけ鍵を渡す
+      - name: D1 のマイグレーション（未適用のものだけ。新しいコードより先に当てる）
+        if: github.event_name == 'push' && github.repository == 'infixer/infixer.link'
+        run: pnpm db:migrate:remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: 本番へ反映
+        if: github.event_name == 'push' && github.repository == 'infixer/infixer.link'
+        run: pnpm cf deploy --prebuilt
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
