@@ -1,4 +1,6 @@
+import { fc, test } from '@fast-check/vitest';
 import { describe, expect, it } from 'vitest';
+import { normalizeTitle, titleKey, titleProblem } from '../title.ts';
 import {
 	assignFiles,
 	emptyState,
@@ -55,6 +57,25 @@ describe('ページとファイルの対応', () => {
 		expect(files.get(3)).toBe('A：B (3).md');
 	});
 
+	it('id を足してもほかのページとぶつかるなら (id-2) にする', () => {
+		const files = assignFiles([
+			{ id: 1, title: 'a:b' },
+			{ id: 2, title: 'a：b (3)' },
+			{ id: 3, title: 'a：b' }
+		]);
+		expect(files.get(2)).toBe('a：b (3).md');
+		expect(files.get(3)).toBe('a：b (3-2).md');
+	});
+
+	it('.md で終わるフォルダ名は . を全角にする（ほかのページのファイルとぶつからないように）', () => {
+		expect(pageFile('a.md/x')).toBe('a．md/x.md');
+		expect(pageFile('メモ.MD/x')).toBe('メモ．MD/x.md');
+		// ちょうど 255 バイト。全角の ．（3 バイト）にした分は、前を切り詰めて収める
+		const folder = pageFile(`${'あ'.repeat(84)}.md/x`).split('/')[0];
+		expect(folder.endsWith('．md')).toBe(true);
+		expect(new TextEncoder().encode(folder).length).toBeLessThanOrEqual(255);
+	});
+
 	it('手元だけのフォルダには入れない', () => {
 		expect(assignFiles([{ id: 1, title: 'private/x' }]).get(1)).toBeNull();
 		expect(assignFiles([{ id: 1, title: 'privateな話' }]).get(1)).toBe('privateな話.md');
@@ -73,6 +94,115 @@ describe('ページとファイルの対応', () => {
 			)
 		).toEqual(['/files/cosense/a1.webp', '/files/img/b2.png']);
 		expect(imageRefs('/files だけ')).toEqual([]);
+	});
+});
+
+describe('ページとファイルの対応（どんなページの組でも成り立つこと）', () => {
+	/** タイトルの部品。全角にする文字、フォルダの区切り、255 バイトを超える長さ、それと任意の文字 */
+	const part = fc.oneof(
+		fc.constantFrom('a', 'メモ', ':', '：', '?', '#', '.', ' ', '/', 'あ'.repeat(85)),
+		fc.string({ unit: 'grapheme', minLength: 1, maxLength: 3 })
+	);
+	const SWAP: Record<string, string> = {
+		':': '：',
+		'：': ':',
+		'?': '？',
+		'？': '?',
+		'#': '＃',
+		'＃': '#',
+		'.': '．',
+		'．': '.'
+	};
+	/**
+	 * ページを 1 つずつ足す手順。ばらばらのタイトルではまずぶつからないので、
+	 * 前に足したページのタイトルを少し変えたもの（全角と半角の入れ替え、「 (n)」、「.md/…」、後ろに足す）を混ぜる
+	 */
+	const step = fc.record({
+		op: fc.constantFrom('new', 'swap', 'suffix', 'folder', 'extend'),
+		base: fc.nat(),
+		text: fc.array(part, { minLength: 1, maxLength: 4 }).map((parts) => parts.join('')),
+		n: fc.integer({ min: 1, max: 8 })
+	});
+	/** サーバーにあるページの組。タイトルは正規化ずみで titleProblem を通り、id もタイトルのキーも重ならない */
+	const pagesArb = fc
+		.tuple(
+			fc.array(step, { minLength: 1, maxLength: 8 }),
+			fc.shuffledSubarray([1, 2, 3, 4, 5, 6, 7, 8], { minLength: 8, maxLength: 8 })
+		)
+		.map(([steps, ids]) => {
+			const titles: string[] = [];
+			for (const { op, base, text, n } of steps) {
+				const b = titles[base % titles.length];
+				const raw =
+					b === undefined || op === 'new'
+						? text
+						: op === 'swap'
+							? b.replace(/[:：?？#＃.．]/g, (c) => SWAP[c])
+							: op === 'suffix'
+								? `${b} (${n})`
+								: op === 'folder'
+									? `${b}.md/${text}`
+									: b + text;
+				const t = normalizeTitle(raw);
+				if (titleProblem(t) === null && !titles.some((x) => titleKey(x) === titleKey(t))) {
+					titles.push(t);
+				}
+			}
+			return titles.map((t, i) => ({ id: ids[i], title: t }));
+		});
+
+	test.prop([pagesArb], {
+		numRuns: 500,
+		examples: [
+			// 「 (id)」を足した名前が、別のページの名前とぶつかっていた（a：b (3).md が 2 つ）
+			[
+				[
+					{ id: 1, title: 'a:b' },
+					{ id: 2, title: 'a：b (3)' },
+					{ id: 3, title: 'a：b' }
+				]
+			],
+			// ページのファイル（a.md）と、別のページのフォルダ（a.md/）がぶつかっていた
+			[
+				[
+					{ id: 1, title: 'a' },
+					{ id: 2, title: 'a.md/x' }
+				]
+			]
+		]
+	})('どのページも、ほかのページとぶつからない自分だけのファイルに書く', (pages) => {
+		const files = [...assignFiles(pages).values()];
+		expect(files).not.toContain(null);
+		const paths = files.map((f) => f!.toLowerCase());
+		// macOS は大文字小文字を区別しないので、小文字にそろえて比べる
+		expect(new Set(paths).size).toBe(paths.length);
+		// あるページのファイルが、別のページのフォルダにもなっていない
+		const folders = new Set(
+			paths.flatMap((p) => {
+				const segments = p.split('/');
+				return segments.slice(1).map((_, i) => segments.slice(0, i + 1).join('/'));
+			})
+		);
+		expect(paths.filter((p) => folders.has(p))).toEqual([]);
+	});
+
+	test.prop([pagesArb])('ファイル名は Obsidian と macOS で使える形にする', (pages) => {
+		for (const file of assignFiles(pages).values()) {
+			expect(file).toMatch(/\.md$/);
+			for (const name of file!.split('/')) {
+				expect(name).not.toBe('');
+				expect(name).not.toMatch(/^\.|[\\:*?"<>|#^]/);
+				expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(255);
+			}
+		}
+	});
+
+	test.prop([
+		pagesArb.chain((pages) =>
+			fc.tuple(fc.constant(pages), fc.shuffledSubarray(pages, { minLength: pages.length }))
+		)
+	])('渡す順番が変わっても、同じページは同じファイルになる', ([pages, shuffled]) => {
+		expect(assignFiles(shuffled)).toEqual(assignFiles(pages));
 	});
 });
 
