@@ -43,8 +43,12 @@
 		return list;
 	});
 
+	/** ⌘K を案内するか（マウスのある端末だけ。スマホでは入力欄が狭く ⌘K も使えないので「検索」だけにする） */
+	let keyboard = $state(false);
+
 	onMount(() => {
 		ready = interactive;
+		keyboard = matchMedia('(pointer: fine)').matches;
 	});
 
 	function oninput(event: Event & { currentTarget: HTMLInputElement }) {
@@ -134,7 +138,7 @@
 			onfocus={() => query && results.length > 0 && (open = true)}
 			name="q"
 			type="search"
-			placeholder={ready ? '検索・ページを開く（⌘K）' : '検索'}
+			placeholder={ready && keyboard ? '検索・ページを開く（⌘K）' : '検索'}
 			aria-label="検索"
 			autocomplete="off"
 			enterkeyhint="search"
