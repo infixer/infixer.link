@@ -16,7 +16,7 @@
 		<string>scripts/sync.ts</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/katsuseryo/chat/infixer.link</string>
+	<string>/Users/katsuseryo/project/infixer.link</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>PATH</key>
