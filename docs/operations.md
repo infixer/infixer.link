@@ -69,6 +69,8 @@ pnpm sync --git         # 書き出したあと vault を git でコミット・
   コピーし、設定の「コミュニティプラグイン」で有効にする
 - 毎週月曜の朝 5 時にも launchd で動かす（`scripts/launchd/link.infixer.sync.plist`。スリープ中だったときは起きたときに。記録は `~/Library/Logs/infixer-link-sync.log`）。
   入れ方と止め方は plist の先頭に書いてある
+- プラグインと plist は、このリポジトリの場所（`/Users/katsuseryo/project/infixer.link`）を書き込んでいる。リポジトリを動かしたら、
+  `obsidian-plugin/main.js` の `REPO` と plist の `WorkingDirectory` を直し、両方を入れ直す
 - 同時に 2 つは動かない（`.sync/lock`）。後から動いた方は何もせずに終わる
 
 ## Cosense からの移行

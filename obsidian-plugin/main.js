@@ -8,7 +8,7 @@ const { execFile } = require('node:child_process');
 const { existsSync } = require('node:fs');
 
 /** 同期のコマンドがあるリポジトリ */
-const REPO = '/Users/katsuseryo/chat/infixer.link';
+const REPO = '/Users/katsuseryo/project/infixer.link';
 /** Obsidian のようなアプリにはターミナルの PATH が渡らないので、node と git の場所を足す */
 const PATH = '/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin';
 const NODE = ['/usr/local/bin/node', '/opt/homebrew/bin/node'].find((p) => existsSync(p)) ?? 'node';
