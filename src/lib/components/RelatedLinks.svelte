@@ -22,7 +22,7 @@
 {#each twoHop as group (group.via.title)}
 	<section>
 		<h2>
-			<a href={titleToPath(group.via.title)} class:is-missing={!group.via.exists}>
+			<a href={titleToPath(group.via.title)}>
 				{group.via.title}
 			</a>
 			<span class="hint">を経由</span>
@@ -54,9 +54,5 @@
 		text-decoration-thickness: 1px;
 		text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
 		text-underline-offset: 0.2em;
-	}
-
-	.is-missing {
-		color: var(--color-link-missing);
 	}
 </style>

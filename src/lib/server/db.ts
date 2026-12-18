@@ -19,14 +19,19 @@ export type PageRow = {
 export type CardRow = { title: string; updated_at: number; head: string; image: string | null };
 
 export type TwoHopRows = {
-	via: { title: string; exists: boolean };
+	/** ほかのページからも張られているリンク先なので、いつも行き先がある（reachable） */
+	via: { title: string };
 	pages: CardRow[];
 };
 
 export type PageView = {
 	page: PageRow | null;
-	/** このページからのリンク先のうち、実在するもののキー */
-	existing: Set<string>;
+	/**
+	 * このページからのリンク先のうち、行き先があるもののキー。
+	 * ページがある、またはほかのページからも張られている（開けば関連ページが並ぶ）もの。
+	 * どちらでもない、このページからしか張られていないリンクだけ色を変える
+	 */
+	reachable: Set<string>;
 	backlinks: CardRow[];
 	twoHop: TwoHopRows[];
 	/** 日付ページのとき、実在する前後の日付ページ */
@@ -57,9 +62,13 @@ export async function getPageView(
 	const pageId = '(SELECT id FROM pages WHERE key = ?1)';
 	const statements = [
 		db.prepare('SELECT * FROM pages WHERE key = ?1').bind(key),
+		// 行き先のあるリンク先。ほかのページからのリンクは links_to_key の索引で 1 件見つけたら止まる
 		db
 			.prepare(
-				`SELECT p.key FROM links l JOIN pages p ON p.key = l.to_key WHERE l.from_id = ${pageId}`
+				`SELECT l.to_key AS key FROM links l
+				 WHERE l.from_id = ${pageId}
+				   AND (EXISTS (SELECT 1 FROM pages p WHERE p.key = l.to_key)
+				        OR EXISTS (SELECT 1 FROM links o WHERE o.to_key = l.to_key AND o.from_id != l.from_id))`
 			)
 			.bind(key),
 		db
@@ -72,7 +81,7 @@ export async function getPageView(
 		db
 			.prepare(
 				`SELECT l1.to_key AS via_key, COALESCE(v.title, l1.to_title) AS via_title,
-				        v.id IS NOT NULL AS via_exists, p.title, p.updated_at, ${HEAD('p.')}
+				        p.title, p.updated_at, ${HEAD('p.')}
 				 FROM links l1
 				 JOIN links l2 ON l2.to_key = l1.to_key AND l2.from_id != l1.from_id
 				 JOIN pages p ON p.id = l2.from_id
@@ -103,18 +112,17 @@ export async function getPageView(
 		);
 	}
 
-	const [pageRes, existingRes, backRes, twoHopRes, prevRes, nextRes, pastRes] =
+	const [pageRes, reachableRes, backRes, twoHopRes, prevRes, nextRes, pastRes] =
 		await db.batch(statements);
 
 	const groups = new Map<string, TwoHopRows>();
 	for (const row of twoHopRes.results as (CardRow & {
 		via_key: string;
 		via_title: string;
-		via_exists: number;
 	})[]) {
 		let group = groups.get(row.via_key);
 		if (!group) {
-			group = { via: { title: row.via_title, exists: row.via_exists === 1 }, pages: [] };
+			group = { via: { title: row.via_title }, pages: [] };
 			groups.set(row.via_key, group);
 		}
 		if (group.pages.length < TWO_HOP_PER_GROUP) {
@@ -129,7 +137,7 @@ export async function getPageView(
 
 	return {
 		page: (pageRes.results[0] as PageRow | undefined) ?? null,
-		existing: new Set((existingRes.results as { key: string }[]).map((r) => r.key)),
+		reachable: new Set((reachableRes.results as { key: string }[]).map((r) => r.key)),
 		backlinks: backRes.results as CardRow[],
 		twoHop: [...groups.values()],
 		prevDaily: (prevRes?.results[0] as { title: string } | undefined)?.title ?? null,

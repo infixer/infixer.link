@@ -11,7 +11,7 @@
 	} from '@codemirror/view';
 	import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 	import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
-	import { existingField, linkKeys, livePreview, setCards, setExisting } from '../editor/live.ts';
+	import { reachableField, linkKeys, livePreview, setCards, setReachable } from '../editor/live.ts';
 	import { renameLinks } from '../markup/rename.ts';
 	import { linkWrap } from '../editor/link-wrap.ts';
 	import { listIndent } from '../editor/list-indent.ts';
@@ -26,8 +26,8 @@
 		title: string;
 		body: string;
 		rev: string | null;
-		/** 本文中のリンク先のうち実在するもののキー */
-		existing: string[];
+		/** 本文中のリンク先のうち行き先があるもののキー（ページがある、またはほかのページからも張られている） */
+		reachable: string[];
 		/**
 		 * 開いたときにカーソルを末尾に置いてすぐ書けるようにするか。
 		 * 'end' は末尾までスクロール、'quiet' はスクロールしない（カレンダーの下に置くとき）
@@ -47,7 +47,7 @@
 		title,
 		body,
 		rev,
-		existing,
+		reachable,
 		autofocus = false,
 		reveal = null,
 		onsaved,
@@ -313,10 +313,10 @@
 		if (status === 'dirty') void save({ keepalive: true });
 	}
 
-	// 保存後の再読み込みで実在リンクが変わったら、未作成リンクの色を塗り直す
+	// 保存後の再読み込みで行き先のあるリンク先が変わったら、リンクの色を塗り直す
 	$effect(() => {
-		const keys = new Set(existing);
-		view?.dispatch({ effects: setExisting.of(keys) });
+		const keys = new Set(reachable);
+		view?.dispatch({ effects: setReachable.of(keys) });
 	});
 
 	onMount(() => {
@@ -330,7 +330,7 @@
 			state: EditorState.create({
 				doc: body,
 				extensions: [
-					existingField.init(() => new Set(existing)),
+					reachableField.init(() => new Set(reachable)),
 					history(),
 					drawSelection({ cursorBlinkRate: 1000 }),
 					highlightActiveLine(),

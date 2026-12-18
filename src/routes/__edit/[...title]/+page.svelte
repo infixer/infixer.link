@@ -101,7 +101,7 @@
 				title={data.title}
 				body={data.body}
 				rev={data.rev}
-				existing={data.existing}
+				reachable={data.reachable}
 				autofocus={!data.exists || data.daily ? 'end' : false}
 				reveal={browser ? anchorKey(page.url.hash) : null}
 				onlinkschange={invalidateAll}

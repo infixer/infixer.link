@@ -38,7 +38,7 @@
 					title={data.day.title}
 					body={data.day.body}
 					rev={data.day.rev}
-					existing={data.day.existing}
+					reachable={data.day.reachable}
 					autofocus="quiet"
 					onsaved={invalidateAll}
 				/>

@@ -16,7 +16,8 @@ export type Card = {
 export type PastDay = Card & { yearsAgo: number };
 
 export type TwoHopGroup = {
-	via: { title: string; exists: boolean };
+	/** ほかのページからも張られているリンク先なので、いつも行き先がある */
+	via: { title: string };
 	pages: Card[];
 };
 

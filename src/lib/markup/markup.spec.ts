@@ -57,10 +57,12 @@ describe('renderHtml', () => {
 		expect(renderHtml('[[2026/12/11]]')).toContain('href="/2026/12/11"');
 	});
 
-	it('存在しないページは is-missing になる', () => {
-		const html = renderHtml('[[ある]] [[ない]]', { exists: (k) => k === 'ある' });
+	it('行き先のないリンク（タグも）は is-missing になる', () => {
+		const html = renderHtml('[[ある]] [[ない]] #ある #ない', { reachable: (k) => k === 'ある' });
 		expect(html).toContain('class="page-link">ある<');
 		expect(html).toContain('class="page-link is-missing">ない<');
+		expect(html).toContain('class="page-link">#ある<');
+		expect(html).toContain('class="page-link is-missing">#ない<');
 	});
 
 	it('同じページへのリンクは最初の 1 つにだけ id を付ける（被リンクから飛んでくる先）', () => {

@@ -12,8 +12,11 @@ import { syntaxPlugin } from './syntax.ts';
 export type LinkRef = { key: string; title: string };
 
 export type RenderOptions = {
-	/** リンク先ページが存在するか（キーで判定）。未指定ならすべて存在扱い */
-	exists?: (key: string) => boolean;
+	/**
+	 * リンク先に行き先があるか（キーで判定）。ページがある、またはほかのページからも張られているなら true。
+	 * false のリンクは色を変える。未指定ならすべて行き先あり扱い
+	 */
+	reachable?: (key: string) => boolean;
 	/** 画像の URL を差し替える（/files/… を R2 の公開ドメインに） */
 	media?: (src: string) => string;
 	/** URL だけの行のリンクカードの中身。無ければ普通のリンクで出す */

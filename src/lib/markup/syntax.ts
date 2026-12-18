@@ -156,9 +156,9 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	};
 
 	const pageLink = (title: string, text: string, env: unknown) => {
-		const { exists, anchored } = (env ?? {}) as RenderEnv;
+		const { reachable, anchored } = (env ?? {}) as RenderEnv;
 		const key = options.key(title);
-		const cls = (exists?.(key) ?? true) ? 'page-link' : 'page-link is-missing';
+		const cls = (reachable?.(key) ?? true) ? 'page-link' : 'page-link is-missing';
 		let id = '';
 		if (anchored && !anchored.has(key)) {
 			anchored.add(key);
