@@ -21,8 +21,8 @@ export type PageData = {
 	rev: string | null;
 	/** 更新日（2026/12/11） */
 	updated: string | null;
-	/** 本文中のリンク先のうち実在するもののキー（編集側で未作成リンクの色分けに使う） */
-	existing: string[];
+	/** 本文中のリンク先のうち行き先があるもののキー（ページがある、またはほかのページからも張られている。編集側でリンクの色分けに使う） */
+	reachable: string[];
 	backlinks: Card[];
 	twoHop: TwoHopGroup[];
 	daily: {
@@ -66,7 +66,7 @@ export async function loadPage(
 		const urls = cardUrls(tokens);
 		const cards = urls.length > 0 ? await getLinkCards(db, urls) : new Map();
 		rendered = renderTokens(tokens, {
-			exists: (k) => view.existing.has(k),
+			reachable: (k) => view.reachable.has(k),
 			media: mediaUrl,
 			cards: (url) => cards.get(url)
 		});
@@ -83,7 +83,7 @@ export async function loadPage(
 		body: page?.body ?? '',
 		rev: page?.rev ?? null,
 		updated: page ? formatDate(page.updated_at) : null,
-		existing: [...view.existing],
+		reachable: [...view.reachable],
 		backlinks: view.backlinks.map(toCard),
 		twoHop: view.twoHop.map((g) => ({ via: g.via, pages: g.pages.map(toCard) })),
 		daily: daily

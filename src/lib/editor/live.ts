@@ -21,14 +21,14 @@ import { iconName } from '../markup/syntax.ts';
 import { titleKey, titleToPath } from '../title.ts';
 import type { LinkCard } from '../unfurl.ts';
 
-// ---- 実在するリンク先（未作成リンクの色分け用） ----
+// ---- 行き先のあるリンク先（ページがある、またはほかのページからも張られている。リンクの色分け用） ----
 
-export const setExisting = StateEffect.define<Set<string>>();
+export const setReachable = StateEffect.define<Set<string>>();
 
-export const existingField = StateField.define<Set<string>>({
+export const reachableField = StateField.define<Set<string>>({
 	create: () => new Set(),
 	update(value, tr) {
-		for (const e of tr.effects) if (e.is(setExisting)) value = e.value;
+		for (const e of tr.effects) if (e.is(setReachable)) value = e.value;
 		return value;
 	}
 });
@@ -311,7 +311,7 @@ type Ctx = {
 	out: Range<Decoration>[];
 	/** カーソルが中に入らず、1 文字のように消える範囲（アイコン） */
 	atoms: Range<Decoration>[];
-	existing: Set<string>;
+	reachable: Set<string>;
 	cards: Map<string, LinkCard | null>;
 	/** 中身をまだ知らないリンクカードの URL（あとでまとめて聞く） */
 	wanted: Set<string>;
@@ -326,7 +326,7 @@ function symbol(ctx: Ctx, from: number, to: number) {
 }
 
 function pageLink(ctx: Ctx, title: string, from: number, to: number) {
-	const missing = !ctx.existing.has(titleKey(title));
+	const missing = !ctx.reachable.has(titleKey(title));
 	const cls = missing ? 'cm-live-link is-missing' : 'cm-live-link';
 	ctx.out.push(mark(cls, ctx.active ? undefined : titleToPath(title)).range(from, to));
 }
@@ -490,7 +490,7 @@ type Built = { decorations: DecorationSet; atoms: DecorationSet };
 function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Built {
 	const { state } = view;
 	const { doc } = state;
-	const existing = state.field(existingField);
+	const reachable = state.field(reachableField);
 	const cards = state.field(cardsField);
 
 	// カーソル（選択範囲）のある行。フォーカスがなければ全行を表示どおりに描く
@@ -514,7 +514,7 @@ function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Built 
 				const ctx = {
 					out,
 					atoms,
-					existing,
+					reachable,
 					cards,
 					wanted,
 					active: active.has(n),
@@ -568,16 +568,10 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 					this.atoms = this.atoms.map(u.changes);
 					return;
 				}
-				const existingChanged = u.transactions.some((tr) =>
-					tr.effects.some((e) => e.is(setExisting) || e.is(setCards))
+				const fieldChanged = u.transactions.some((tr) =>
+					tr.effects.some((e) => e.is(setReachable) || e.is(setCards))
 				);
-				if (
-					u.docChanged ||
-					u.selectionSet ||
-					u.viewportChanged ||
-					u.focusChanged ||
-					existingChanged
-				) {
+				if (u.docChanged || u.selectionSet || u.viewportChanged || u.focusChanged || fieldChanged) {
 					({ decorations: this.decorations, atoms: this.atoms } = this.build(u.view));
 				}
 			}
@@ -602,5 +596,5 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 		(view) => view.plugin(plugin)?.atoms ?? Decoration.none
 	);
 
-	return [existingField, cardsField, plugin, clicks, atomic];
+	return [reachableField, cardsField, plugin, clicks, atomic];
 }
