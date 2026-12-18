@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import ArrowIcon from '#lib/components/ArrowIcon.svelte';
 	import Editor from '#lib/components/Editor.svelte';
 	import MonthCalendar from '#lib/components/MonthCalendar.svelte';
 	import { SITE_NAME } from '#lib/config.ts';
@@ -30,7 +31,7 @@
 		{#if data.day}
 			<header class="page-header">
 				<h2 id="day-title">{data.day.label}</h2>
-				<a href={titleToPath(data.day.title)}>ページを開く →</a>
+				<a href={titleToPath(data.day.title)}>ページを開く<ArrowIcon direction="right" /></a>
 			</header>
 			<!-- 日付を選び直したらエディタを作り直す。保存のたびにカレンダーの抜粋を取り直す -->
 			{#key data.day.title}

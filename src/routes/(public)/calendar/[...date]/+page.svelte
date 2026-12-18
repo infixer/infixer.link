@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowIcon from '#lib/components/ArrowIcon.svelte';
 	import MonthCalendar from '#lib/components/MonthCalendar.svelte';
 	import Meta from '#lib/components/Meta.svelte';
 	import { titleToPath } from '#lib/title.ts';
@@ -20,7 +21,7 @@
 		{#if data.day}
 			<header class="page-header">
 				<h2 id="day-title">{data.day.label}</h2>
-				<a href={titleToPath(data.day.title)}>ページを開く →</a>
+				<a href={titleToPath(data.day.title)}>ページを開く<ArrowIcon direction="right" /></a>
 			</header>
 			{#if data.day.exists}
 				<!-- oxlint-disable-next-line svelte/no-at-html-tags -- markdown-it（html: false）が生成したエスケープ済み HTML -->

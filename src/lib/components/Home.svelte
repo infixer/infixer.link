@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { Card } from '../cards.ts';
 	import { SITE_NAME } from '../config.ts';
+	import ArrowIcon from './ArrowIcon.svelte';
 	import CardGrid from './CardGrid.svelte';
 	import NewPageCard from './NewPageCard.svelte';
 
@@ -67,8 +68,8 @@
 
 {#if prevHref || nextHref}
 	<nav aria-label="ページ送り">
-		{#if prevHref}<a href={prevHref} rel="prev">← 新しいページ</a>{/if}
-		{#if nextHref}<a href={nextHref} rel="next">古いページ →</a>{/if}
+		{#if prevHref}<a href={prevHref} rel="prev"><ArrowIcon direction="left" />新しいページ</a>{/if}
+		{#if nextHref}<a href={nextHref} rel="next">古いページ<ArrowIcon direction="right" /></a>{/if}
 	</nav>
 {/if}
 

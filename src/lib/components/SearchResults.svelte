@@ -3,6 +3,7 @@
 	import type { SearchResult } from '../cards.ts';
 	import { splitByWords } from '../highlight.ts';
 	import { titleToPath } from '../title.ts';
+	import ArrowIcon from './ArrowIcon.svelte';
 
 	type Props = {
 		q: string;
@@ -21,7 +22,9 @@
 		<span class="count">{results.length}{results.length >= 100 ? '+' : ''} 件</span>
 	</header>
 	{#if editable && !exact}
-		<p><a href={titleToPath(q)}>「{q}」というページを新しく作る →</a></p>
+		<p>
+			<a href={titleToPath(q)}>「{q}」というページを新しく作る<ArrowIcon direction="right" /></a>
+		</p>
 	{/if}
 	<ol class="results">
 		{#each results as r (r.title)}
