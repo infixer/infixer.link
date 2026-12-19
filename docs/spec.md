@@ -45,7 +45,7 @@
 ### リンクカード
 
 - 中身は編集画面で開いたときに取る（`POST /api/cards`。1 回に 6 件まで取りに行き、残りは画面が続けて聞く）。公開側は外へ取りに行かず、D1 にあるものを出すだけ
-- 普通のサイトは `<head>` の OGP（256KB まで）、YouTube・Spotify は oEmbed、X は syndication の JSON、PDF はファイル名
+- 普通のサイトは `<head>` の OGP（256KB まで）、YouTube・Spotify は oEmbed、X は syndication の JSON（取れなければ FxTwitter、VxTwitter の順）、PDF はファイル名
 - 取れなかった URL は 7 日たつまで取り直さない
 - まだ開いていないページの分は `node scripts/link-cards.ts [--local] [--retry] [--reuse-local]` で手元からまとめて取る（同じサイトには 1 件ずつ間を空ける）。`--reuse-local` は手元の D1 にある結果をそのまま本番に入れる
 
