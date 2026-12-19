@@ -28,7 +28,7 @@ src/
   lib/editor/live.ts   編集画面のライブプレビュー（記法の表示用の近似。リンクカードも）
   lib/editor/paste.ts  貼り付け・ドロップ（画像を送る、X のポストを引用ブロックにする）
   lib/unfurl.ts        リンクカードの中身を取る（OGP・oEmbed・X）
-  lib/x-post.ts        X のポスト（syndication の JSON → 引用ブロックの Markdown）
+  lib/x-post.ts        X のポスト（syndication・FxTwitter・VxTwitter の JSON → 引用ブロックの Markdown）
   lib/title.ts         タイトル ⇄ URL
   lib/theme.ts         テーマ（ライト・ダーク・システムに従う）
   lib/sync/vault.ts    手元の vault への書き出し（ページ ⇄ ファイル、何を書く・消すかを決める）
