@@ -1,3 +1,5 @@
-# allow crawling everything by default
+# カレンダーは前後の月へのリンクがほぼ終わりなく続くので、クローラーには回らせない
+# （日付ページそのものは /2026/12/11 のような URL で見られる）
 User-agent: *
-Disallow:
+Disallow: /calendar$
+Disallow: /calendar/
