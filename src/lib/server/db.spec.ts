@@ -108,3 +108,21 @@ describe('行き先のあるリンク先（reachable）', () => {
 		for (const via of vias) expect(view.reachable.has(titleKey(via))).toBe(true);
 	});
 });
+
+const around = async (db: D1Database, title: string) => {
+	const { prevDaily, nextDaily } = await getPageView(db, titleKey(title), true);
+	return [prevDaily, nextDaily];
+};
+
+describe('前後の日付ページ', () => {
+	it('日付でないページをはさんでも、実在する前後の日付ページを返す', async () => {
+		const db = await memoryDb();
+		for (const title of ['2026/12/01', '2026/12/05', '9999/12/31', '2026年に読んだ本', 'A', '日記'])
+			await save(db, title, '本文');
+
+		expect(await around(db, '2026/12/01')).toEqual([null, '2026/12/05']);
+		expect(await around(db, '2026/12/03')).toEqual(['2026/12/01', '2026/12/05']);
+		expect(await around(db, '2026/12/05')).toEqual(['2026/12/01', '9999/12/31']);
+		expect(await around(db, '9999/12/31')).toEqual(['2026/12/05', null]);
+	});
+});

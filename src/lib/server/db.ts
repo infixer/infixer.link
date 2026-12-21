@@ -98,9 +98,11 @@ export async function getPageView(
 					`SELECT title FROM pages WHERE key < ?1 AND key GLOB '${DAILY_GLOB}' ORDER BY key DESC LIMIT 1`
 				)
 				.bind(key),
+			// ':' は '9' の次の文字。上限がないと、次の日付ページがないときに残りの全ページを読む（D1 は読んだ行数で数える）
 			db
 				.prepare(
-					`SELECT title FROM pages WHERE key > ?1 AND key GLOB '${DAILY_GLOB}' ORDER BY key ASC LIMIT 1`
+					`SELECT title FROM pages
+					 WHERE key > ?1 AND key < ':' AND key GLOB '${DAILY_GLOB}' ORDER BY key ASC LIMIT 1`
 				)
 				.bind(key),
 			db
