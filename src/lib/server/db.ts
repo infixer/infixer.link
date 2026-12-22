@@ -470,6 +470,28 @@ export async function listCards(
 	};
 }
 
+export type NewPageRow = Pick<PageRow, 'id' | 'title' | 'created_at'> & { head: string };
+
+/**
+ * 新しく作ったページを、作った順の新しいほうから（RSS 用）。日付ページは除く。
+ * created_at は保存しても名前を変えても変わらないので、更新しただけのページは上がってこない。
+ * until: この時刻（unix ms）までに作ったものだけ
+ */
+export async function listNewPages(
+	db: D1Database,
+	{ until, limit }: { until: number; limit: number }
+): Promise<NewPageRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT id, title, created_at, substr(body, 1, ${HEAD_CHARS}) AS head FROM pages
+			 WHERE created_at <= ?1 AND key NOT GLOB '${DAILY_GLOB}'
+			 ORDER BY created_at DESC, id DESC LIMIT ?2`
+		)
+		.bind(until, limit)
+		.all<NewPageRow>();
+	return results;
+}
+
 /**
  * ピン留めする・外す。もうピン留めしているページをもう一度ピン留めしても順番は変わらない。
  * 本文は変えないので、更新日時と rev はそのまま。ページがなければ false

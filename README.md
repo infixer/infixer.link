@@ -36,6 +36,7 @@ src/
   lib/server/date.ts   日付とカレンダー（Temporal。サーバー専用）
   lib/server/db.ts     D1 アクセス（保存・追記・バックリンク・2-hop・検索）
   lib/server/views.ts  トップ・検索・カレンダーの画面データ（公開・編集で共通）
+  lib/server/feed.ts   RSS（新しく作ったページだけ。`/rss.xml`）
   lib/server/api.ts    Hono の API
   routes/(public)/     公開ページ（csr = false）
   routes/__edit/       編集ページ

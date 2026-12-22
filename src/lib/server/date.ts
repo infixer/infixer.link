@@ -97,6 +97,11 @@ export function formatDate(epochMs: number): string {
 	return dateTitle(dateAt(epochMs));
 }
 
+/** unix ms → Tue, 22 Dec 2026 05:00:00 GMT（RSS の pubDate の形。Temporal にはこの形の出力がない） */
+export function rssDate(epochMs: number): string {
+	return new Date(epochMs).toUTCString();
+}
+
 // ---- カレンダー ----
 
 /** "2026/12" → 2026年12月 */
