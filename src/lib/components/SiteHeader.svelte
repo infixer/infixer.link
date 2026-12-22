@@ -3,6 +3,7 @@
 	import { SITE_NAME } from '../config.ts';
 	import type { ThemeChoice } from '../theme.ts';
 	import { titleToPath } from '../title.ts';
+	import FeedLink from './FeedLink.svelte';
 	import SearchBox from './SearchBox.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
@@ -30,7 +31,7 @@
 
 <!--
 	editable：編集側（app.css がヘッダーの高さに合わせてスクロールの余白を変える）
-	狭い画面（40rem 未満）では 1 行に収める：メニューはアイコンだけにし、テーマの切り替えはページの下（SiteFooter）へ
+	狭い画面（40rem 未満）では 1 行に収める：メニューはアイコンだけにし、RSS とテーマの切り替えはページの下（SiteFooter）へ
 -->
 <header class="site-header" class:editable>
 	<a href="/" class="site-name">{SITE_NAME}</a>
@@ -75,7 +76,8 @@
 			</a>
 		{/if}
 	</nav>
-	<div class="theme">
+	<div class="tools">
+		{#if !editable}<FeedLink />{/if}
 		<ThemeSwitch {theme} />
 	</div>
 </header>
@@ -96,6 +98,12 @@
 
 	.public {
 		color: var(--color-muted);
+	}
+
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 
 	svg {
@@ -172,7 +180,7 @@
 			white-space: nowrap;
 		}
 
-		.theme {
+		.tools {
 			display: none;
 		}
 

@@ -28,4 +28,4 @@
 <main id="main" tabindex="-1">
 	{@render children()}
 </main>
-<SiteFooter theme={data.theme} />
+<SiteFooter editable theme={data.theme} />
