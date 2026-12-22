@@ -55,6 +55,8 @@ describe('titleProblem', () => {
 		expect(titleProblem('Private/講義メモ')).not.toBeNull();
 		expect(titleProblem('privateな話')).toBeNull();
 		expect(titleProblem('search')).not.toBeNull();
+		expect(titleProblem('RSS.xml')).not.toBeNull();
+		expect(titleProblem('RSS')).toBeNull();
 	});
 	it('仮の名前を見分ける', () => {
 		expect(isUntitled('無題 2026-12-11 20:30')).toBe(true);

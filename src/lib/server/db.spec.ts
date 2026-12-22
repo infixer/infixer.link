@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { titleKey } from '../title.ts';
-import { getPageView, savePage } from './db.ts';
+import { appendToPage, getPageView, listNewPages, renamePage, savePage } from './db.ts';
 
 /** マイグレーション（ファイル名の順に流す） */
 const migrations = import.meta.glob<string>('../../../migrations/*.sql', {
@@ -25,7 +25,7 @@ type Statement = { sql: string; params: unknown[] };
 
 /**
  * D1 の代わりに、Node の SQLite（メモリ上）にマイグレーションを流したもの。
- * D1 も SQLite なので、db.ts の SQL をそのまま確かめられる。まねるのは prepare・bind・batch だけ
+ * D1 も SQLite なので、db.ts の SQL をそのまま確かめられる。まねるのは prepare・bind・all・batch だけ
  */
 async function memoryDb(): Promise<D1Database> {
 	const name = 'node:sqlite';
@@ -39,7 +39,9 @@ async function memoryDb(): Promise<D1Database> {
 		return { results: [], meta: { changes: Number(stmt.run(...params).changes) } };
 	};
 	const db = {
-		prepare: (sql: string) => ({ bind: (...params: unknown[]): Statement => ({ sql, params }) }),
+		prepare: (sql: string) => ({
+			bind: (...params: unknown[]) => ({ sql, params, all: async () => run({ sql, params }) })
+		}),
 		// D1 の batch と同じく、まとめて 1 つのトランザクションにする
 		batch: async (statements: Statement[]) => {
 			sqlite.exec('BEGIN');
@@ -124,5 +126,44 @@ describe('前後の日付ページ', () => {
 		expect(await around(db, '2026/12/03')).toEqual(['2026/12/01', '2026/12/05']);
 		expect(await around(db, '2026/12/05')).toEqual(['2026/12/01', '9999/12/31']);
 		expect(await around(db, '9999/12/31')).toEqual(['2026/12/05', null]);
+	});
+});
+
+/** 時刻 at に fn をする */
+async function at(time: number, fn: () => Promise<unknown>) {
+	vi.useFakeTimers({ now: time, toFake: ['Date'] });
+	await fn();
+}
+const titles = async (db: D1Database, until = 1000, limit = 10) =>
+	(await listNewPages(db, { until, limit })).map((p) => p.title);
+
+describe('新しく作ったページ（RSS）', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('作った順の新しいほうから返し、更新・追記・名前の変更では順番も日時も変わらない', async () => {
+		const db = await memoryDb();
+		await at(100, () => save(db, '古い', '本文'));
+		await at(200, () => save(db, '新しい', '本文'));
+		await at(300, () => save(db, '古い', '書き足した本文'));
+		await at(400, () => appendToPage(db, { title: '古い', text: '追記' }));
+		await at(500, () => renamePage(db, { from: '古い', to: '古い（改）' }));
+
+		const rows = await listNewPages(db, { until: 1000, limit: 10 });
+		expect(rows.map((p) => [p.title, p.created_at])).toEqual([
+			['新しい', 200],
+			['古い（改）', 100]
+		]);
+	});
+
+	it('日付ページと、until よりあとに作ったページは返さない', async () => {
+		const db = await memoryDb();
+		await at(100, () => save(db, 'A', '本文'));
+		await at(200, () => save(db, '2026/12/22', '日記'));
+		await at(300, () => save(db, '2026/12', '月のまとめ'));
+		await at(400, () => save(db, 'B', '本文'));
+
+		expect(await titles(db, 399)).toEqual(['2026/12', 'A']);
+		expect(await titles(db, 400)).toEqual(['B', '2026/12', 'A']);
+		expect(await titles(db, 400, 1)).toEqual(['B']);
 	});
 });

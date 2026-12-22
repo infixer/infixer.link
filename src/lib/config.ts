@@ -4,6 +4,9 @@ export const SITE_NAME = 'infixer.link';
 export const SITE_DESCRIPTION =
 	'infixer の、知識をとにかく溜めまくる場所。日々の日記と、そこからつながるメモ。';
 
+/** RSS（公開ホスト。新しく作ったページだけ） */
+export const FEED_PATH = '/rss.xml';
+
 /** 日付ページの「今日」を決めるタイムゾーン */
 export const TIME_ZONE = 'Asia/Tokyo';
 
