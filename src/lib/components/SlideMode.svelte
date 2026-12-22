@@ -2,8 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
-	import { cardUrls, parseSource } from '../markup/index.ts';
-	import { buildDeck } from '../slides/build.ts';
+	import { buildDeck, deckCardUrls } from '../slides/build.ts';
 	import { measureFit, type Fit } from '../slides/fit.ts';
 	import { PROFILE_ICONS, SLIDE_PROFILE } from '../slides/profile.ts';
 	import '../slides/slides.css';
@@ -28,18 +27,17 @@
 		source: string;
 		/** 更新日（2026/12/11） */
 		updated: string | null;
-		/** 公開ページの URL */
-		publicUrl: string;
 		/** Esc か「閉じる」で閉じたとき */
 		onclose: () => void;
 	};
-	let { title, source, updated, publicUrl, onclose }: Props = $props();
+	let { title, source, updated, onclose }: Props = $props();
 
 	const THEME_KEY = 'slide-theme';
 	/** マウスを止めてから操作バーを隠すまで */
 	const HIDE_DELAY = 2500;
 	/** 1 回に聞けるリンクカードの数（/api/cards） */
 	const CARDS_PER_REQUEST = 30;
+	const MAX_CARD_TRIES = 8;
 
 	let dialog: HTMLDialogElement;
 	let root: HTMLDivElement;
@@ -47,15 +45,16 @@
 	const slideElements: HTMLElement[] = $state([]);
 
 	const cards = new SvelteMap<string, LinkCard>();
-	const deck = $derived(buildDeck({ title, source, publicUrl, cards: (url) => cards.get(url) }));
+	const deck = $derived(buildDeck({ title, source, cards: (url) => cards.get(url) }));
 
 	let index = $state(initialIndex());
 	let theme: SlideTheme = $state(initialTheme());
-	let showNotes = $state(false);
 	/** 最初の 1 枚を動かさずに出したあと、遷移の動きを付ける */
 	let ready = $state(false);
 	let showUi = $state(true);
 	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+	/** 閉じたら、リンクカードを聞くのをやめる */
+	const loading = new AbortController();
 
 	const last = $derived(deck.length - 1);
 	/** iPhone の Safari のように、動画しか全画面にできないところではボタンを出さない */
@@ -156,7 +155,6 @@
 		Backspace: backward,
 		Home: () => show(0),
 		End: () => show(last),
-		n: () => (showNotes = !showNotes),
 		f: toggleFullscreen,
 		t: () => setTheme(nextSlideTheme(theme))
 	};
@@ -204,16 +202,20 @@
 	// ---- リンクカードの中身（URL だけの行）。取れなかったものは普通のリンクのまま ----
 
 	async function loadCards() {
-		const urls = cardUrls(parseSource(source));
-		for (let i = 0; i < urls.length; i += CARDS_PER_REQUEST) {
+		let wanted = deckCardUrls(source);
+		// サーバーが 1 回に取りに行く数には上限があり、残りは返ってこないので、続けて聞く
+		for (let tries = 0; wanted.length > 0 && tries < MAX_CARD_TRIES; tries++) {
+			if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 1000));
 			const res = await fetch('/api/cards', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ urls: urls.slice(i, i + CARDS_PER_REQUEST) })
+				body: JSON.stringify({ urls: wanted.slice(0, CARDS_PER_REQUEST) }),
+				signal: loading.signal
 			}).catch(() => null);
 			if (!res?.ok) return;
 			const found = ((await res.json()) as { cards: Record<string, LinkCard | null> }).cards;
 			for (const [url, card] of Object.entries(found)) if (card) cards.set(url, card);
+			wanted = wanted.filter((url) => !(url in found));
 		}
 	}
 
@@ -228,6 +230,7 @@
 		void document.fonts.ready.then(refit);
 
 		return () => {
+			loading.abort();
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(resizeFrame);
 			clearTimeout(hideTimer);
@@ -313,18 +316,6 @@
 			<span style:transform="scaleX({last > 0 ? index / last : 1})"></span>
 		</div>
 
-		{#if showNotes}
-			<!-- eslint-disable svelte/no-at-html-tags -- markdown-it（html: false）で生成したもの -->
-			<aside class="notes-panel" aria-label="スピーカーノート">
-				{#if deck[index].notesHtml}
-					{@html deck[index].notesHtml}
-				{:else}
-					<p>ノートはありません</p>
-				{/if}
-			</aside>
-			<!-- eslint-enable svelte/no-at-html-tags -->
-		{/if}
-
 		<div class="controls" role="group" aria-label="スライドの操作">
 			{#if fits[index]?.overflow}
 				<span class="overflow-note">⚠ 収まっていません（--- で分けられます）</span>
@@ -343,9 +334,6 @@
 			>
 				{#each SLIDE_THEMES as { name, label } (name)}<option value={name}>{label}</option>{/each}
 			</select>
-			<button type="button" onclick={() => (showNotes = !showNotes)} aria-pressed={showNotes}>
-				ノート
-			</button>
 			{#if canFullscreen}
 				<button type="button" onclick={toggleFullscreen}>全画面</button>
 			{/if}
