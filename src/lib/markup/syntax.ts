@@ -74,6 +74,67 @@ function bareUrl(children: Token[]): { url: string; text: string } | null {
 	return /^https?:\/\//i.test(url) ? { url, text: text.content } : null;
 }
 
+/** 解析するときの env */
+export type ParseOptions = {
+	/** 文字のすぐ下に書いた、画像だけ・URL だけの行を、別の段落に分ける（スライド用） */
+	splitLines?: boolean;
+};
+
+/** 画像だけの行（アイコンは文字と同じ扱いなので数えない） */
+export function isImageLine(line: Token[]): boolean {
+	const parts = line.filter((t) => !(t.type === 'text' && t.content.trim() === ''));
+	return parts.length > 0 && parts.every((t) => t.type === 'image' && iconName(t.content) === null);
+}
+
+type Line = { kind: 'text' | 'image' | 'url'; children: Token[] };
+
+/** 行ごとに分け、続いた文字の行・続いた画像の行はまとめる */
+function groupLines(children: Token[]): Line[] {
+	const groups: Line[] = [];
+	let line: Token[] = [];
+	let lineBreak: Token | null = null;
+	const push = () => {
+		const kind = isImageLine(line) ? 'image' : bareUrl(line) ? 'url' : 'text';
+		const last = groups.at(-1);
+		if (last && last.kind === kind && kind !== 'url') {
+			last.children.push(...(lineBreak ? [lineBreak] : []), ...line);
+		} else {
+			groups.push({ kind, children: line });
+		}
+		line = [];
+	};
+	for (const token of children) {
+		if (token.level === 0 && (token.type === 'softbreak' || token.type === 'hardbreak')) {
+			push();
+			lineBreak = token;
+		} else {
+			line.push(token);
+		}
+	}
+	push();
+	return groups;
+}
+
+/** いちばん外側の段落だけを分ける。URL だけの行は、このあと linkCards がカードにする */
+function splitLines(state: StateCore) {
+	if (!(state.env as ParseOptions | undefined)?.splitLines) return;
+	state.tokens = state.tokens.flatMap((token, i, tokens) => {
+		const inParagraph = tokens[i - 1]?.type === 'paragraph_open' && tokens[i - 1].level === 0;
+		if (token.type !== 'inline' || !inParagraph) return [token];
+		return groupLines(token.children ?? []).flatMap(({ children }, n) => {
+			const inline = new state.Token('inline', '', 0);
+			Object.assign(inline, { block: true, level: token.level, map: token.map, children });
+			inline.content = token.content;
+			if (n === 0) return [inline];
+			// 前の段落を閉じて、次の段落を開く
+			const close = new state.Token('paragraph_close', 'p', -1);
+			const open = new state.Token('paragraph_open', 'p', 1);
+			for (const t of [close, open]) Object.assign(t, { block: true, map: token.map });
+			return [close, open, inline];
+		});
+	});
+}
+
 /** URL だけの段落（リストの項目も）をリンクカードにする。中身は表示のときに env.cards から引く */
 function linkCards(state: StateCore) {
 	const { tokens } = state;
@@ -140,7 +201,8 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	md.inline.ruler.before('link', 'wikilink', wikilink);
 	md.inline.ruler.before('link', 'hashtag', hashtag);
 	// 自動リンク（linkify）のあとで見る
-	md.core.ruler.after('linkify', 'link_card', linkCards);
+	md.core.ruler.after('linkify', 'split_lines', splitLines);
+	md.core.ruler.after('split_lines', 'link_card', linkCards);
 	md.core.ruler.after('link_card', 'x_post', xPosts);
 
 	md.renderer.rules.link_card = (tokens, idx, _opts, env) => {

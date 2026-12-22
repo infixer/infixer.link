@@ -138,7 +138,6 @@
 			title={data.title}
 			source={editor.source()}
 			updated={data.updated}
-			publicUrl={page.url.origin.replace('//edit.', '//') + page.url.pathname}
 			onclose={closeSlides}
 		/>
 	{/if}

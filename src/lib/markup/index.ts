@@ -7,7 +7,7 @@
 import MarkdownIt, { type Token } from 'markdown-it';
 import type { LinkCard } from '../unfurl.ts';
 import { linkAnchor, normalizeTitle, titleKey, titleToPath } from '../title.ts';
-import { iconName, syntaxPlugin } from './syntax.ts';
+import { iconName, syntaxPlugin, type ParseOptions } from './syntax.ts';
 
 export type LinkRef = { key: string; title: string };
 
@@ -38,8 +38,8 @@ export function renderHtml(source: string, options: RenderOptions = {}): string 
 }
 
 /** 解析だけ（カードの URL を拾ってから描くとき、解析を 1 回で済ませる） */
-export function parseSource(source: string): Token[] {
-	return md.parse(source, {});
+export function parseSource(source: string, options: ParseOptions = {}): Token[] {
+	return md.parse(source, { ...options });
 }
 
 export function renderTokens(tokens: Token[], options: RenderOptions = {}): string {

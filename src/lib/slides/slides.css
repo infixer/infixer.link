@@ -216,8 +216,8 @@
 		color: var(--muted);
 	}
 
-	/* 箇条書きなどの中に書いた画像。文字といっしょに --fit で縮む */
-	.body :is(li, blockquote) img:not(.icon, .link-card-image) {
+	/* 箇条書きや文字と同じ行に書いた画像。文字といっしょに --fit で縮む */
+	.body :is(p, li, blockquote) img:not(.icon, .link-card-image) {
 		inline-size: auto;
 		max-block-size: calc(45cqh * var(--fit, 1));
 		margin-block: 0.3em;
@@ -323,7 +323,7 @@
 
 	/* ---------- レイアウトごとの配置 ---------- */
 
-	:is(.layout-title, .layout-section, .layout-statement, .layout-end) .slide-inner {
+	:is(.layout-title, .layout-section, .layout-statement) .slide-inner {
 		justify-content: safe center;
 	}
 
@@ -345,7 +345,7 @@
 		font-size: calc(5cqw * var(--fit, 1));
 	}
 
-	.layout-statement:has(.key) .heading {
+	.layout-statement:has(.block-key) .heading {
 		font-size: calc(2.4cqw * var(--fit, 1));
 		color: var(--muted);
 	}
@@ -355,7 +355,8 @@
 		flex: 0 0 auto;
 	}
 
-	.key {
+	/* 太字だけの段落 */
+	.block-key {
 		font-size: calc(4.6cqw * var(--fit, 1));
 		font-weight: 700;
 		line-height: 1.35;
@@ -363,24 +364,6 @@
 
 	.layout-quote .block-quote > blockquote {
 		font-size: calc(3.4cqw * var(--fit, 1));
-	}
-
-	.layout-end .slide-inner {
-		align-items: center;
-		text-align: center;
-	}
-
-	.layout-end .heading {
-		font-size: calc(5cqw * var(--fit, 1));
-	}
-
-	.layout-end .body {
-		flex: 0 0 auto;
-	}
-
-	.end-link {
-		font-size: calc(1.8cqw * var(--fit, 1));
-		color: var(--muted);
 	}
 
 	/* 表紙の右下の自己紹介 */
@@ -513,11 +496,6 @@
 			background: var(--fg);
 			transform-origin: left;
 			content: '';
-		}
-
-		.layout-end .heading::after {
-			inset-inline-end: 0;
-			margin-inline: auto;
 		}
 
 		.slide.is-active .heading::after {
@@ -683,8 +661,7 @@
 		background: var(--bg-solid);
 	}
 
-	.controls button:hover:not(:disabled),
-	.controls [aria-pressed='true'] {
+	.controls button:hover:not(:disabled) {
 		background: color-mix(in srgb, var(--fg) 15%, transparent);
 	}
 
@@ -700,32 +677,6 @@
 
 	.overflow-note {
 		padding-inline: 6px;
-	}
-
-	.notes-panel {
-		position: absolute;
-		inset-block-end: 60px;
-		inset-inline: 12px;
-		z-index: 1;
-		max-inline-size: 900px;
-		max-block-size: 32%;
-		margin-inline: auto;
-		padding: 12px 20px;
-		overflow: auto;
-		font-size: 15px;
-		line-height: 1.8;
-		color: #f2f2f2;
-		background: color-mix(in srgb, #000 88%, transparent);
-		border-radius: 12px;
-	}
-
-	.notes-panel a {
-		color: inherit;
-		text-decoration: underline;
-	}
-
-	.notes-panel > * + * {
-		margin-block-start: 0.8em;
 	}
 
 	/* ---------- 動きを減らす設定 ---------- */
