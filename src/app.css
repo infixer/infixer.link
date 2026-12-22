@@ -1,6 +1,7 @@
 /*
  * CSS の約束ごと
- * - グローバルなスタイルはこのファイルだけ。@layer で優先順位を固定する
+ * - グローバルなスタイルはこのファイルだけ（スライドの見た目だけは src/lib/slides/slides.css。.slides の中にしか効かない）。
+ *   @layer で優先順位を固定する
  *     reset < tokens < base < layout < prose
  *   （.svelte の <style> はレイヤー外＝常にこれらより強い。コンポーネント固有はそちらに書く）
  * - 色・余白・文字サイズは必ずトークン（カスタムプロパティ）を使う
@@ -101,15 +102,15 @@
 	 * 上に止まっているヘッダー（.site-header）の下に、Tab で移ったフォーカスやページ内リンクの行き先が
 	 * 隠れないよう、ヘッダーの分だけ上を空けてスクロールする（WCAG 2.4.11）。
 	 * ヘッダーはふつう 1 段（約 3.2rem）。狭い画面ではメニューをアイコンにして 1 段に収めるが（SiteHeader）、
-	 * 編集側はリンクが多いので、幅 19rem（約 300px）未満では 2 段（約 5.8rem）になる
+	 * 編集側はリンクが多いので、幅 22.5rem（360px）未満では 2 段（約 6.4rem）になることがある
 	 */
 	:where(html) {
 		scroll-padding-block-start: 4rem;
 	}
 
-	@media (width < 19rem) {
+	@media (width < 22.5rem) {
 		:where(html:has(.site-header.editable)) {
-			scroll-padding-block-start: 6.5rem;
+			scroll-padding-block-start: 7rem;
 		}
 	}
 

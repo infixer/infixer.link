@@ -303,6 +303,11 @@
 		}
 	}
 
+	/** いまの本文（まだ保存していない分も含む） */
+	export function source(): string {
+		return view?.state.doc.toString() ?? body;
+	}
+
 	/** 本文にカーソルを置く */
 	export function focus() {
 		view?.focus();

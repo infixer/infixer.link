@@ -1,0 +1,820 @@
+/*
+ * スライドの見た目（infixer.net のスライドから移したもの）。
+ * スライドを開いたときに SlideMode.svelte が読み込む。閉じたあとも残るので、すべて .slides の中だけに効かせる。
+ *
+ * - テンプレートは .slides[data-slide-theme] で切り替える。それぞれ「遷移」と「要素の登場」の動きを持つ
+ * - 大きさはスライドに対する単位（cqw / cqh）なので、どの画面でも同じ見た目になる
+ * - 文字の大きさには --fit（既定 1）を掛ける。はみ出すスライドだけ fit.ts が小さくする
+ */
+.slides {
+	/* ---------- 配色：infixer.net と同じ。ライト・ダークは <html> の color-scheme に従う ---------- */
+	--outer: light-dark(oklch(92.2% 0 0), oklch(20.5% 0 0));
+	--bg: light-dark(oklch(100% 0 0), oklch(26.9% 0 0));
+	--bg-solid: var(--bg);
+	--fg: light-dark(oklch(28% 0 0), oklch(98.5% 0.002 247.839));
+	--muted: light-dark(oklch(43.9% 0 0), oklch(70.8% 0 0));
+	--accent: light-dark(oklch(50% 0.134 242.749), oklch(74.6% 0.16 232.661));
+	--line: light-dark(oklch(92.2% 0 0), oklch(37.1% 0 0));
+	--line-strong: light-dark(oklch(87% 0 0), oklch(43.9% 0 0));
+	--surface: light-dark(oklch(97% 0 0), oklch(31% 0 0));
+	--surface-subtle: light-dark(oklch(98.5% 0 0), oklch(29% 0 0));
+	/* コードはどのテンプレートでも暗い背景。ダークでは背景に溶けないよう枠を付ける */
+	--code-bg: #0d1117;
+	--code-fg: #e6edf3;
+	--code-line: light-dark(transparent, var(--line));
+	--code-inline-bg: light-dark(oklch(37.3% 0.034 259.733), oklch(37.1% 0 0));
+	--code-inline-fg: oklch(100% 0 0);
+
+	--font-body:
+		'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'BIZ UDPGothic', Meiryo, 'Noto Sans CJK JP',
+		'Noto Sans JP', system-ui, sans-serif;
+	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+	--radius: 1.2cqw;
+
+	--dur: 0.7s;
+	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--stagger: 0.09s;
+	--delay: 0.15s;
+
+	position: relative;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: hidden;
+	color: var(--fg);
+	font-family: var(--font-body);
+	background: var(--outer);
+
+	/* ---------- 枠 ---------- */
+
+	/* 全スライドをグリッドの同じマスに重ね、中央に置く */
+	.deck {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		container-type: size;
+		outline: none;
+	}
+
+	/* 収まる最大の 16:9。スクロールはさせないので overflow は clip */
+	.slide {
+		grid-area: 1 / 1;
+		inline-size: min(100cqi, 100cqb * 16 / 9);
+		aspect-ratio: 16 / 9;
+		container-type: size;
+		overflow: clip;
+		color: var(--fg);
+		background: var(--bg);
+		visibility: hidden;
+	}
+
+	.slide.is-active {
+		visibility: visible;
+	}
+
+	/* 前後の 1 枚より離れたスライドは描かない（画像もまだ読み込まない） */
+	.slide.is-far {
+		display: none;
+	}
+
+	/* 大きさを測るための複製（fit.ts） */
+	.slide.is-measuring,
+	.slide.is-measuring * {
+		visibility: hidden;
+		transform: none;
+		animation: none;
+		transition: none;
+	}
+
+	.slide-inner {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 2.2cqh;
+		block-size: 100%;
+		padding: 7cqh 7cqw;
+		font-size: calc(2.3cqw * var(--fit, 1));
+		line-height: 1.6;
+	}
+
+	.kicker {
+		font-size: calc(1.5cqw * var(--fit, 1));
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		color: var(--muted);
+	}
+
+	.heading {
+		font-size: calc(4cqw * var(--fit, 1));
+		font-weight: 700;
+		line-height: 1.3;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+	}
+
+	/* ---------- 中身 ---------- */
+
+	.body {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		/* はみ出したときに上が切れないよう safe を付ける */
+		justify-content: safe center;
+		gap: 2.5cqh;
+		min-block-size: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.block {
+		min-block-size: 0;
+	}
+
+	.body a {
+		color: var(--fg);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	.body :is(ul, ol) {
+		margin: 0;
+		padding-inline-start: 1.4em;
+	}
+
+	.body li + li,
+	.body li > :is(ul, ol) {
+		margin-block-start: 0.5em;
+	}
+
+	.body li::marker {
+		color: var(--muted);
+	}
+
+	.body code {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+	}
+
+	.body :not(pre) > code {
+		padding: 0.1em 0.35em;
+		color: var(--code-inline-fg);
+		background: var(--code-inline-bg);
+		border-radius: 0.3em;
+	}
+
+	.body pre {
+		margin: 0;
+		padding: 2.5cqh 2.5cqw;
+		overflow: auto;
+		font-size: calc(1.45cqw * var(--fit, 1));
+		line-height: 1.55;
+		tab-size: 2;
+		color: var(--code-fg);
+		background: var(--code-bg);
+		border: 1px solid var(--code-line);
+		border-radius: var(--radius);
+	}
+
+	.body pre code {
+		font-size: inherit;
+	}
+
+	.block-code {
+		display: flex;
+		flex: 1;
+	}
+
+	.block-code pre {
+		flex: 1;
+		min-inline-size: 0;
+	}
+
+	.block-image {
+		display: flex;
+		flex: 1;
+		gap: 2cqw;
+		justify-content: center;
+	}
+
+	.body figure {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1.5cqh;
+		min-inline-size: 0;
+		block-size: 100%;
+	}
+
+	.body figure img {
+		min-block-size: 0;
+		object-fit: contain;
+		border-radius: var(--radius);
+	}
+
+	.body figcaption {
+		font-size: calc(1.4cqw * var(--fit, 1));
+		color: var(--muted);
+	}
+
+	/* 箇条書きなどの中に書いた画像。文字といっしょに --fit で縮む */
+	.body :is(li, blockquote) img:not(.icon, .link-card-image) {
+		inline-size: auto;
+		max-block-size: calc(45cqh * var(--fit, 1));
+		margin-block: 0.3em;
+		border-radius: var(--radius);
+	}
+
+	/* アイコン（![名前.icon](…)）は文字と同じ大きさ */
+	img.icon {
+		display: inline;
+		block-size: 1.4em;
+		inline-size: auto;
+		vertical-align: text-bottom;
+		border-radius: 50%;
+	}
+
+	.body table {
+		inline-size: 100%;
+		overflow: hidden;
+		font-size: calc(1.8cqw * var(--fit, 1));
+		border: 1px solid var(--line);
+		border-spacing: 0;
+		border-collapse: separate;
+		border-radius: var(--radius);
+	}
+
+	.body thead {
+		background: var(--surface);
+	}
+
+	.body tbody tr:nth-child(even) {
+		background: var(--surface-subtle);
+	}
+
+	.body :is(th, td) {
+		padding: 0.6em 0.8em;
+		text-align: start;
+		vertical-align: top;
+		border-block-end: 1px solid var(--line);
+	}
+
+	.body tbody tr:last-child > * {
+		border-block-end: 0;
+	}
+
+	.body blockquote {
+		padding: 0.6em 1em;
+		background: var(--surface-subtle);
+		border-inline-start: 0.4cqw solid var(--line-strong);
+		border-radius: 0 var(--radius) var(--radius) 0;
+	}
+
+	.block-quote > blockquote {
+		font-size: calc(2.8cqw * var(--fit, 1));
+	}
+
+	/* リンクカード。中の形は app.css と同じで、色と大きさだけスライドに合わせる */
+	.body .link-card {
+		--color-bg: var(--bg-solid);
+		--color-border: var(--line);
+		--color-link: var(--accent);
+		--color-muted: var(--muted);
+		--shadow-card: none;
+		--space-1: 0.2em;
+		--space-2: 0.4em;
+		--space-3: 0.9em;
+		--text-sm: 0.75em;
+		--text-xs: 0.65em;
+
+		max-inline-size: none;
+		text-decoration: none;
+	}
+
+	.body .link-card .link-card-image {
+		inline-size: 8em;
+		block-size: 5em;
+	}
+
+	/* X のポスト（> [@handle](ポストの URL): …） */
+	.block-post {
+		display: flex;
+		justify-content: center;
+	}
+
+	.body blockquote.x-post {
+		inline-size: min(100%, 36em);
+		padding: 1.2em 1.5em;
+		font-size: calc(1.8cqw * var(--fit, 1));
+		line-height: 1.5;
+		background: color-mix(in srgb, var(--fg) 4%, transparent);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+	}
+
+	.x-post-author {
+		font-weight: 700;
+		text-decoration: none;
+	}
+
+	.x-post-author::before {
+		margin-inline-end: 0.4em;
+		content: '𝕏';
+	}
+
+	/* ---------- レイアウトごとの配置 ---------- */
+
+	:is(.layout-title, .layout-section, .layout-statement, .layout-end) .slide-inner {
+		justify-content: safe center;
+	}
+
+	.layout-title .heading {
+		font-size: calc(5.6cqw * var(--fit, 1));
+	}
+
+	.byline {
+		margin-block-start: 2cqh;
+		font-size: calc(1.6cqw * var(--fit, 1));
+		color: var(--muted);
+	}
+
+	.layout-section .heading {
+		font-size: calc(6cqw * var(--fit, 1));
+	}
+
+	.layout-statement .heading {
+		font-size: calc(5cqw * var(--fit, 1));
+	}
+
+	.layout-statement:has(.key) .heading {
+		font-size: calc(2.4cqw * var(--fit, 1));
+		color: var(--muted);
+	}
+
+	/* 中身の高さのまま中央に置く */
+	.layout-statement .body {
+		flex: 0 0 auto;
+	}
+
+	.key {
+		font-size: calc(4.6cqw * var(--fit, 1));
+		font-weight: 700;
+		line-height: 1.35;
+	}
+
+	.layout-quote .block-quote > blockquote {
+		font-size: calc(3.4cqw * var(--fit, 1));
+	}
+
+	.layout-end .slide-inner {
+		align-items: center;
+		text-align: center;
+	}
+
+	.layout-end .heading {
+		font-size: calc(5cqw * var(--fit, 1));
+	}
+
+	.layout-end .body {
+		flex: 0 0 auto;
+	}
+
+	.end-link {
+		font-size: calc(1.8cqw * var(--fit, 1));
+		color: var(--muted);
+	}
+
+	/* 表紙の右下の自己紹介 */
+	.profile {
+		position: absolute;
+		inset-block-end: 6cqh;
+		inset-inline-end: 5cqw;
+		display: flex;
+		gap: 1.6cqw;
+		align-items: center;
+		padding: 1.6cqh 2cqw 1.6cqh 1.6cqh;
+		font-size: 1.2cqw;
+		line-height: 1.4;
+		background: color-mix(in srgb, var(--fg) 4%, transparent);
+		border: 1px solid var(--line);
+		border-radius: 999px;
+	}
+
+	.profile-icon {
+		inline-size: 7cqw;
+		block-size: 7cqw;
+		object-fit: cover;
+		background: #fff;
+		border-radius: 50%;
+		box-shadow: 0 0 0 0.25cqw var(--line-strong);
+	}
+
+	.profile-name {
+		margin-block-end: 0.3em;
+		font-size: 1.8cqw;
+		font-weight: 700;
+	}
+
+	.profile-links {
+		display: grid;
+		grid-template-columns: auto auto;
+		gap: 0.25em 1.4em;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.profile-links a {
+		display: inline-flex;
+		gap: 0.45em;
+		align-items: center;
+		color: var(--muted);
+		text-decoration: none;
+	}
+
+	.profile-links a:hover {
+		color: var(--accent);
+	}
+
+	.profile-links svg {
+		flex-shrink: 0;
+		inline-size: 1.1em;
+		block-size: 1.1em;
+	}
+
+	/* ---------- 動き（共通のしくみ） ---------- */
+
+	/* 遷移：表示前は --slide-from、表示後は --slide-to の位置 */
+	&.is-ready .slide {
+		opacity: var(--slide-from-opacity, 0);
+		transform: var(--slide-from);
+		transition:
+			transform var(--dur) var(--ease),
+			opacity var(--dur) var(--ease),
+			visibility 0s linear var(--dur);
+	}
+
+	&.is-ready .slide.is-past {
+		transform: var(--slide-to);
+	}
+
+	&.is-ready .slide.is-active {
+		opacity: 1;
+		transform: none;
+		transition-delay: 0s;
+	}
+
+	/* 要素の登場：--i の順に少しずつずらす。終わったら素の状態に戻す */
+	.slide.is-active:not(.is-measuring) :is(.anim, .block-list > :is(ul, ol) > li) {
+		animation: var(--enter) var(--dur) var(--ease) backwards;
+		animation-delay: calc(var(--delay) + var(--i, 0) * var(--stagger));
+	}
+
+	/* ---------- simple（動きなし） ---------- */
+
+	&[data-slide-theme='simple'] {
+		--slide-from: none;
+		--slide-to: none;
+		--enter: none;
+	}
+
+	&.is-ready[data-slide-theme='simple'] .slide {
+		transition: none;
+	}
+
+	/* ---------- keynote（ふわっと拡大縮小・ぼかしから浮き上がる） ---------- */
+
+	&[data-slide-theme='keynote'] {
+		--slide-from: scale(1.04);
+		--slide-to: scale(0.96);
+		--enter: slide-fade-up;
+	}
+
+	/* ---------- paper（横に流れる・左から拭うように出る・見出しの下線が伸びる） ---------- */
+
+	&[data-slide-theme='paper'] {
+		--slide-from: translateX(100%);
+		--slide-to: translateX(-100%);
+		--slide-from-opacity: 1;
+		--enter: slide-wipe;
+		--dur: 0.8s;
+		--ease: cubic-bezier(0.65, 0, 0.35, 1);
+
+		.heading {
+			position: relative;
+			padding-block-end: 0.3em;
+		}
+
+		.heading::after {
+			position: absolute;
+			inset-block-end: 0;
+			inset-inline-start: 0;
+			inline-size: 3em;
+			block-size: 0.5cqh;
+			background: var(--fg);
+			transform-origin: left;
+			content: '';
+		}
+
+		.layout-end .heading::after {
+			inset-inline-end: 0;
+			margin-inline: auto;
+		}
+
+		.slide.is-active .heading::after {
+			animation: slide-draw-line 0.9s var(--ease) 0.5s both;
+		}
+	}
+
+	/* ---------- pop（下から弾んで入る・ポンと弾んで出る） ---------- */
+
+	&[data-slide-theme='pop'] {
+		--slide-from: translateY(110%) rotate(4deg);
+		--slide-to: translateY(-110%) rotate(-4deg);
+		--enter: slide-pop-in;
+		--ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+		--dur: 0.65s;
+	}
+
+	/*
+	 * ---------- terminal（黒地に緑・打鍵するように出る） ----------
+	 * 読みやすさのため、文字は背景と 4.5:1 以上、発光や走査線は付けない。カーソルの点滅は 3 回で止める
+	 */
+	&[data-slide-theme='terminal'] {
+		--outer: #000;
+		--bg: radial-gradient(ellipse at center, #0c140e 0%, #050805 80%);
+		--bg-solid: #0c140e;
+		--fg: #d7fbe0;
+		--muted: #8fd6a4;
+		--accent: #4cff95;
+		--line: #2f6b43;
+		--line-strong: #3f8a58;
+		--surface: #0f1f15;
+		--surface-subtle: #0a150e;
+		--code-line: var(--line);
+		--code-inline-bg: #13301e;
+		--code-inline-fg: var(--fg);
+		--font-body:
+			var(--font-mono), 'Hiragino Sans', 'BIZ UDPGothic', Meiryo, 'Noto Sans CJK JP', monospace;
+		--slide-from: none;
+		--slide-to: none;
+		--enter: slide-blink-in;
+		--dur: 0.5s;
+		--ease: steps(6, end);
+		--stagger: 0.18s;
+
+		color-scheme: dark;
+
+		.kicker {
+			color: var(--accent);
+		}
+
+		.kicker::before {
+			color: var(--muted);
+			content: '$ cd ';
+		}
+
+		.heading::before {
+			color: var(--accent);
+			content: '> ';
+		}
+
+		.heading::after {
+			margin-inline-start: 0.15em;
+			color: var(--accent);
+			content: '▋';
+		}
+
+		.slide.is-active .heading {
+			animation: slide-type 0.9s steps(18, end) both;
+		}
+
+		.slide.is-active .heading::after {
+			animation: slide-caret 1s steps(1) 3;
+		}
+
+		.body li::marker {
+			color: var(--accent);
+		}
+
+		.body ul > li::marker {
+			content: '- ';
+		}
+
+		.body :is(a, th) {
+			color: var(--accent);
+		}
+
+		.body blockquote {
+			border-inline-start-color: var(--accent);
+		}
+	}
+
+	&.is-ready[data-slide-theme='terminal'] .slide {
+		transition: visibility 0s;
+	}
+
+	/* ---------- 操作 ---------- */
+
+	.progress {
+		position: absolute;
+		inset-block-end: 0;
+		inset-inline: 0;
+		block-size: 4px;
+		background: color-mix(in srgb, var(--accent) 20%, transparent);
+	}
+
+	.progress > span {
+		display: block;
+		block-size: 100%;
+		background: var(--accent);
+		transform-origin: left;
+		transition: transform 0.5s var(--ease);
+	}
+
+	/* マウスを動かしたときと、キーボードで移ったときだけ出す */
+	.controls {
+		position: absolute;
+		inset-block-end: 14px;
+		inset-inline-end: 12px;
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		align-items: center;
+		max-inline-size: calc(100% - 24px);
+		padding: 4px 6px;
+		font: 13px/1 var(--font-body);
+		background: color-mix(in srgb, var(--outer) 92%, transparent);
+		border-radius: 20px;
+		opacity: 0;
+		transition: opacity 0.3s;
+	}
+
+	.controls:hover,
+	.controls:focus-within,
+	&.show-ui .controls {
+		opacity: 1;
+	}
+
+	@media (hover: none) {
+		.controls {
+			opacity: 1;
+		}
+	}
+
+	.controls :is(button, select) {
+		min-inline-size: 32px;
+		block-size: 32px;
+		padding: 0 8px;
+		font: inherit;
+		color: inherit;
+		background: transparent;
+		border: 0;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+
+	.controls select {
+		border: 1px solid color-mix(in srgb, var(--fg) 55%, transparent);
+	}
+
+	.controls option {
+		color: var(--fg);
+		background: var(--bg-solid);
+	}
+
+	.controls button:hover:not(:disabled),
+	.controls [aria-pressed='true'] {
+		background: color-mix(in srgb, var(--fg) 15%, transparent);
+	}
+
+	.controls :focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+
+	.counter {
+		padding-inline: 6px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.overflow-note {
+		padding-inline: 6px;
+	}
+
+	.notes-panel {
+		position: absolute;
+		inset-block-end: 60px;
+		inset-inline: 12px;
+		z-index: 1;
+		max-inline-size: 900px;
+		max-block-size: 32%;
+		margin-inline: auto;
+		padding: 12px 20px;
+		overflow: auto;
+		font-size: 15px;
+		line-height: 1.8;
+		color: #f2f2f2;
+		background: color-mix(in srgb, #000 88%, transparent);
+		border-radius: 12px;
+	}
+
+	.notes-panel a {
+		color: inherit;
+		text-decoration: underline;
+	}
+
+	.notes-panel > * + * {
+		margin-block-start: 0.8em;
+	}
+
+	/* ---------- 動きを減らす設定 ---------- */
+
+	@media (prefers-reduced-motion: reduce) {
+		&[data-slide-theme] {
+			--slide-from: none;
+			--slide-to: none;
+			--slide-from-opacity: 0;
+			--enter: none;
+		}
+
+		&.is-ready[data-slide-theme] .slide {
+			transition:
+				opacity 0.2s,
+				visibility 0s linear 0.2s;
+		}
+
+		&[data-slide-theme] .slide.is-active .heading,
+		&[data-slide-theme] .slide.is-active .heading::after {
+			animation: none;
+		}
+	}
+}
+
+@keyframes slide-fade-up {
+	from {
+		opacity: 0;
+		filter: blur(6px);
+		transform: translateY(0.8em);
+	}
+}
+
+@keyframes slide-wipe {
+	/* 左に 2em はみ出させて、箇条書きの点もいっしょに拭う */
+	from {
+		clip-path: inset(0 calc(100% + 2em) 0 -2em);
+	}
+
+	to {
+		clip-path: inset(0 0 0 -2em);
+	}
+}
+
+@keyframes slide-draw-line {
+	from {
+		transform: scaleX(0);
+	}
+}
+
+@keyframes slide-type {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+
+	to {
+		clip-path: inset(0);
+	}
+}
+
+@keyframes slide-blink-in {
+	0%,
+	40% {
+		opacity: 0;
+	}
+
+	50% {
+		opacity: 1;
+	}
+
+	60% {
+		opacity: 0.2;
+	}
+}
+
+@keyframes slide-caret {
+	50% {
+		opacity: 0;
+	}
+}
+
+@keyframes slide-pop-in {
+	0% {
+		opacity: 0;
+		transform: scale(0.6) rotate(-4deg);
+	}
+
+	60% {
+		opacity: 1;
+		transform: scale(1.06) rotate(1deg);
+	}
+}
