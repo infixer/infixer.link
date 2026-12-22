@@ -1,10 +1,17 @@
+import { FEED_PATH } from '#lib/config.ts';
 import type { RequestHandler } from './$types';
 
 /** Speculation-Rules ヘッダ（hooks.server.ts）から参照される。リンクにホバーしたら先読みする */
 const rules = {
 	prerender: [
 		{
-			where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/_app/*' } }] },
+			where: {
+				and: [
+					{ href_matches: '/*' },
+					{ not: { href_matches: '/_app/*' } },
+					{ not: { href_matches: FEED_PATH } }
+				]
+			},
 			eagerness: 'moderate'
 		}
 	]

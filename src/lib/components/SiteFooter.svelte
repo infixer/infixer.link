@@ -1,18 +1,26 @@
 <script lang="ts">
 	import type { ThemeChoice } from '../theme.ts';
+	import FeedLink from './FeedLink.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
-	let { theme }: { theme: ThemeChoice | null } = $props();
+	type Props = {
+		/** 編集側（RSS へのリンクを出さない） */
+		editable?: boolean;
+		/** 選ばれているテーマ（null はシステムの設定に従う） */
+		theme: ThemeChoice | null;
+	};
+	let { editable = false, theme }: Props = $props();
 </script>
 
 <!--
-	狭い画面（40rem 未満）では、ヘッダーに入りきらないテーマの切り替えをページの下に置く。
+	狭い画面（40rem 未満）では、ヘッダーに入りきらないテーマの切り替えと RSS をページの下に置く。
 	広い画面ではヘッダー（SiteHeader）にあるので出さない
 -->
 <footer class="site-footer">
 	<!-- 読み上げでは切り替えのグループ名（テーマ）が読まれるので、ここは見た目だけ -->
 	<span aria-hidden="true">テーマ</span>
 	<ThemeSwitch {theme} />
+	{#if !editable}<FeedLink />{/if}
 </footer>
 
 <style>
