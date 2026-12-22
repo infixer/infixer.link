@@ -19,6 +19,8 @@
 	const q = $derived(page.url.pathname === '/search' ? (page.url.searchParams.get('q') ?? '') : '');
 	/** 公開側の同じページ（edit. を外したホスト） */
 	const publicUrl = $derived(editable ? page.url.href.replace('//edit.', '//') : null);
+	/** ページを編集しているときだけ、そのページをスライドで見るリンクを出す */
+	const onPage = $derived(editable && page.route.id === '/__edit/[...title]');
 	/** いま開いているところを示す（読み上げでも「現在のページ」と伝わる） */
 	const onCalendar = $derived(page.url.pathname.startsWith('/calendar'));
 	const todayPath = $derived(today ? titleToPath(today) : null);
@@ -51,6 +53,16 @@
 					<text x="12" y="18.6" text-anchor="middle">{todayDay}</text>
 				</svg>
 				<span class="label">今日</span>
+			</a>
+		{/if}
+		{#if onPage}
+			<!-- 開いているページの上に重ねるだけなので、スクロールとフォーカスはそのまま -->
+			<a href="?slide" data-sveltekit-reset="false">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<rect x="3" y="4" width="18" height="12" rx="1.5" />
+					<path d="M12 16v3M8 21l4-2 4 2" />
+				</svg>
+				<span class="label">スライド</span>
 			</a>
 		{/if}
 		{#if publicUrl}
@@ -117,7 +129,7 @@
 
 		/*
 		 * 検索欄は残りの幅いっぱいまで縮められる（入力欄の既定の幅で押し出されないように）。
-		 * 4rem より狭くなる画面（幅 300px 未満）でだけ、メニューが 2 行目に回る
+		 * 4rem より狭くなる画面（幅 300px 未満。「スライド」も出るページの編集では 360px 未満）でだけ、メニューが 2 行目に回る
 		 */
 		.site-header :global(search) {
 			min-inline-size: 4rem;

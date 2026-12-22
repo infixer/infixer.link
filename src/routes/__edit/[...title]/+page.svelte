@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/env';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import DailyNav from '#lib/components/DailyNav.svelte';
 	import Editor from '#lib/components/Editor.svelte';
@@ -10,6 +10,7 @@
 	import { isoDate } from '#lib/calendar.ts';
 	import { SITE_NAME } from '#lib/config.ts';
 	import { anchorKey, titleKey, titleProblem, titleToPath } from '#lib/title.ts';
+	import type SlideModeType from '#lib/components/SlideMode.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -69,6 +70,29 @@
 		await goto(titleToPath(result.title), { replace: true, reset: false });
 		return null;
 	}
+
+	// ---- スライドモード（ヘッダーの「スライド」から ?slide で開く。開いたときに初めて読み込む） ----
+
+	const slideOpen = $derived(page.url.searchParams.has('slide'));
+	let SlideMode: typeof SlideModeType | null = $state.raw(null);
+	/** このページから開いたか（閉じるときに履歴を戻せばよいか） */
+	let openedHere = false;
+
+	$effect(() => {
+		if (slideOpen && !SlideMode) {
+			void import('#lib/components/SlideMode.svelte').then((m) => (SlideMode = m.default));
+		}
+	});
+
+	afterNavigate(({ from, to }) => {
+		if (!from || !to || from.url.searchParams.has('slide')) return;
+		openedHere = to.url.searchParams.has('slide') && from.url.pathname === to.url.pathname;
+	});
+
+	function closeSlides() {
+		if (openedHere) history.back();
+		else void goto(page.url.pathname, { replace: true, reset: false });
+	}
 </script>
 
 <svelte:head>
@@ -108,6 +132,16 @@
 			/>
 		{/key}
 	</article>
+
+	{#if slideOpen && SlideMode && editor}
+		<SlideMode
+			title={data.title}
+			source={editor.source()}
+			updated={data.updated}
+			publicUrl={page.url.origin.replace('//edit.', '//') + page.url.pathname}
+			onclose={closeSlides}
+		/>
+	{/if}
 
 	{#if data.daily}<OnThisDay days={data.daily.past} />{/if}
 	<RelatedLinks title={data.title} backlinks={data.backlinks} twoHop={data.twoHop} />

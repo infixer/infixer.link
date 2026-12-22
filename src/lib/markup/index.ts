@@ -7,7 +7,7 @@
 import MarkdownIt, { type Token } from 'markdown-it';
 import type { LinkCard } from '../unfurl.ts';
 import { linkAnchor, normalizeTitle, titleKey, titleToPath } from '../title.ts';
-import { syntaxPlugin } from './syntax.ts';
+import { iconName, syntaxPlugin } from './syntax.ts';
 
 export type LinkRef = { key: string; title: string };
 
@@ -21,6 +21,8 @@ export type RenderOptions = {
 	media?: (src: string) => string;
 	/** URL だけの行のリンクカードの中身。無ければ普通のリンクで出す */
 	cards?: (url: string) => LinkCard | undefined;
+	/** false なら、ページへの最初のリンクに id（被リンクからの飛び先）を付けない。既定は付ける */
+	anchors?: boolean;
 };
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -41,7 +43,22 @@ export function parseSource(source: string): Token[] {
 }
 
 export function renderTokens(tokens: Token[], options: RenderOptions = {}): string {
-	return md.renderer.render(tokens, md.options, { ...options, anchored: new Set<string>() });
+	const anchored = options.anchors === false ? undefined : new Set<string>();
+	return md.renderer.render(tokens, md.options, { ...options, anchored });
+}
+
+/** 行の中身（inline の children）を、記法を外した文字だけにする。アイコンは除く */
+export function plainText(children: Token[]): string {
+	return children
+		.map((t) => {
+			if (t.type === 'wikilink') return String(t.meta?.label);
+			if (t.type === 'hashtag') return `#${t.meta?.title}`;
+			if (t.type === 'softbreak' || t.type === 'hardbreak') return ' ';
+			if (t.type === 'image' && iconName(t.content) !== null) return '';
+			return t.content;
+		})
+		.join('')
+		.trim();
 }
 
 /** リンクカードにする URL（URL だけの行）。重複なし */
