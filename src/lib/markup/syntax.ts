@@ -14,8 +14,13 @@ type Options = {
  * 描くときの env（1 回描くごとに作り直す）。
  * - anchored：id を付け終えたリンク先のキー（同じ先へのリンクは最初の 1 つだけに付ける）
  * - imaged：最初の画像を描き終えた
+ * - dialogs：画像を大きく見せるダイアログの HTML（描き終わったあと、本文の後ろに置く）
  */
-type RenderEnv = RenderOptions & { anchored?: Set<string>; imaged?: boolean };
+type RenderEnv = RenderOptions & {
+	anchored?: Set<string>;
+	imaged?: boolean;
+	dialogs?: string[];
+};
 
 type InlineRule = (state: StateInline, silent: boolean) => boolean;
 
@@ -195,6 +200,24 @@ function linkCardHtml(card: LinkCard, url: string, esc: (s: string) => string): 
 	);
 }
 
+/**
+ * 画像を大きく見せるダイアログ。公開側には JS がないので、commandfor / command（Invoker Commands）で開け閉めする。
+ * 外側を押しても閉じるのは CSS で作る（app.css の .image-dialog-close）。編集側の同じものは ImageDialog.svelte
+ */
+function imageDialogHtml(id: string, src: string, alt: string, esc: (s: string) => string): string {
+	return (
+		`<dialog id="${id}" class="image-dialog" aria-label="${esc(alt || '画像')}">` +
+		`<div class="image-dialog-actions"><button type="button" class="image-dialog-close" commandfor="${id}" command="close">閉じる</button></div>` +
+		`<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></dialog>\n`
+	);
+}
+
+/** リンクの中か（[![](画像)](URL) の画像。リンクの中にボタンは置けない） */
+function insideLink(tokens: Token[], idx: number): boolean {
+	const last = tokens.slice(0, idx).findLast((t) => /^link_(open|close)$/.test(t.type));
+	return last?.type === 'link_open';
+}
+
 export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 	const { escapeHtml } = md.utils;
 
@@ -277,7 +300,15 @@ export function syntaxPlugin(md: MarkdownIt, options: Options): void {
 		}
 		token.attrSet('decoding', 'async');
 		token.attrSet('referrerpolicy', 'no-referrer');
-		return defaultImage(tokens, idx, opts, env, self);
+		const img = defaultImage(tokens, idx, opts, env, self);
+
+		const { imageDialogs, dialogs } = renderEnv;
+		if (!imageDialogs || !dialogs || !src || icon || insideLink(tokens, idx)) return img;
+		const id = `image-${dialogs.length + 1}`;
+		const alt = String(token.attrGet('alt') ?? '');
+		dialogs.push(imageDialogHtml(id, String(token.attrGet('src')), alt, escapeHtml));
+		const label = alt ? `${alt}（画像を拡大）` : '画像を拡大';
+		return `<button type="button" class="image-button" commandfor="${id}" command="show-modal" aria-label="${escapeHtml(label)}">${img}</button>`;
 	};
 }
 

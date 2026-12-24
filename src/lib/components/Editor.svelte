@@ -21,6 +21,7 @@
 	import { pasteHandlers } from '../editor/paste.ts';
 	import type { LinkCard } from '../unfurl.ts';
 	import type { XPost } from '../x-post.ts';
+	import ImageDialog from './ImageDialog.svelte';
 
 	type Props = {
 		title: string;
@@ -268,6 +269,24 @@
 		else void goto(href);
 	}
 
+	// ---- 画像のクリックで大きく見せる ----
+
+	let imageDialog: ImageDialog;
+	/** 開いている画像の、本文での位置 */
+	let imagePos = 0;
+
+	function openImage(image: { src: string; alt: string }, pos: number) {
+		imagePos = pos;
+		imageDialog.open(image);
+	}
+
+	function editImage() {
+		if (!view) return;
+		const anchor = Math.min(imagePos, view.state.doc.length);
+		view.dispatch({ selection: { anchor }, scrollIntoView: true });
+		view.focus();
+	}
+
 	/**
 	 * 保存待ちのものを今すぐ保存し、終わるまで待つ（名前を変える前に使う）。
 	 * 保存できた（または保存するものがない）なら true
@@ -339,7 +358,7 @@
 					history(),
 					drawSelection({ cursorBlinkRate: 1000 }),
 					highlightActiveLine(),
-					livePreview({ navigate, loadCards }),
+					livePreview({ navigate, openImage, loadCards }),
 					linkWrap(),
 					listIndent(),
 					linkReveal(),
@@ -406,6 +425,8 @@
 <p class="status" data-status={status}>{labels[status]}</p>
 <p class="visually-hidden" role="status">{status === 'error' ? labels.error : ''}</p>
 {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+
+<ImageDialog bind:this={imageDialog} onedit={editImage} />
 
 {#if conflict}
 	<div class="conflict" role="alert">
@@ -688,6 +709,11 @@
 		max-block-size: 24rem;
 		border-radius: var(--radius);
 		margin-block: var(--space-1);
+	}
+
+	/* クリックで大きく見せる */
+	.editor :global(.cm-live-image:not(.icon)) {
+		cursor: zoom-in;
 	}
 
 	/* ---- 補完 ---- */

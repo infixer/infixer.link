@@ -121,7 +121,7 @@ class ImageWidget extends WidgetType {
 		img.referrerPolicy = 'no-referrer';
 		return img;
 	}
-	// クリックはエディタに渡す（行が編集状態になり、記法が見える）
+	// クリックはエディタに渡す（livePreview の openImage が大きく見せる。アイコンは行が編集状態になる）
 	ignoreEvent() {
 		return false;
 	}
@@ -533,11 +533,20 @@ function build(view: EditorView, codes: Uint8Array, wanted: Set<string>): Built 
 export type LiveOptions = {
 	/** リンクをクリックしたとき（外部 URL か Cmd/Ctrl+クリックなら newTab） */
 	navigate: (href: string, newTab: boolean) => void;
+	/** 画像（アイコンを除く）をクリックしたとき。pos は本文での記法の位置 */
+	openImage: (image: { src: string; alt: string }, pos: number) => void;
 	/** リンクカードの中身を知りたい URL（分かったら setCards で渡す） */
 	loadCards?: (urls: string[]) => void;
 };
 
-export function livePreview({ navigate, loadCards }: LiveOptions) {
+/** 押されたのが画像ならその要素（アイコンは文字と同じ扱い。Shift は範囲選択に使うので除く） */
+function pressedImage(event: MouseEvent): HTMLImageElement | null {
+	if (event.button !== 0 || event.shiftKey) return null;
+	const target = event.target as Element | null;
+	return target?.closest<HTMLImageElement>('img.cm-live-image:not(.icon)') ?? null;
+}
+
+export function livePreview({ navigate, openImage, loadCards }: LiveOptions) {
 	const plugin = ViewPlugin.fromClass(
 		class {
 			decorations: DecorationSet;
@@ -582,11 +591,22 @@ export function livePreview({ navigate, loadCards }: LiveOptions) {
 	const clicks = EditorView.domEventHandlers({
 		mousedown(event) {
 			if (event.button !== 0) return false;
+			// 画像の行を編集状態にしない（記法に変わると画像が消え、click が届かない）
+			if (pressedImage(event)) {
+				event.preventDefault();
+				return true;
+			}
 			const target = (event.target as Element | null)?.closest<HTMLElement>('[data-href]');
 			const href = target?.dataset.href;
 			if (!href) return false;
 			event.preventDefault();
 			navigate(href, /^https?:/.test(href) || event.metaKey || event.ctrlKey);
+			return true;
+		},
+		click(event, view) {
+			const img = pressedImage(event);
+			if (!img) return false;
+			openImage({ src: img.src, alt: img.alt }, view.posAtDOM(img));
 			return true;
 		}
 	});
