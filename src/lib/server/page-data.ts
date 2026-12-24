@@ -68,7 +68,8 @@ export async function loadPage(
 		rendered = renderTokens(tokens, {
 			reachable: (k) => view.reachable.has(k),
 			media: mediaUrl,
-			cards: (url) => cards.get(url)
+			cards: (url) => cards.get(url),
+			imageDialogs: true
 		});
 	}
 

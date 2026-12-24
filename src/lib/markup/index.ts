@@ -23,6 +23,8 @@ export type RenderOptions = {
 	cards?: (url: string) => LinkCard | undefined;
 	/** false なら、ページへの最初のリンクに id（被リンクからの飛び先）を付けない。既定は付ける */
 	anchors?: boolean;
+	/** true なら、画像を押すと大きく見せるダイアログを付ける（JS なしで開く。公開側の本文用）。既定は付けない */
+	imageDialogs?: boolean;
 };
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -44,7 +46,10 @@ export function parseSource(source: string, options: ParseOptions = {}): Token[]
 
 export function renderTokens(tokens: Token[], options: RenderOptions = {}): string {
 	const anchored = options.anchors === false ? undefined : new Set<string>();
-	return md.renderer.render(tokens, md.options, { ...options, anchored });
+	const dialogs: string[] = [];
+	const html = md.renderer.render(tokens, md.options, { ...options, anchored, dialogs });
+	// <dialog> は段落の中に置けない（そこで <p> が閉じてしまう）ので、本文のあとにまとめて置く
+	return html + dialogs.join('');
 }
 
 /** 行の中身（inline の children）を、記法を外した文字だけにする。アイコンは除く */

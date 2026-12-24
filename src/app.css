@@ -521,4 +521,69 @@
 		margin-block-start: var(--space-2);
 		max-block-size: 20rem;
 	}
+
+	/* ---- 画像を大きく見せる（公開側は syntax.ts、編集側は ImageDialog.svelte が同じ形で出す）---- */
+
+	/* 画像を包むボタン。見た目と並び方は、包まない画像と同じにする */
+	.image-button {
+		display: block;
+		inline-size: fit-content;
+		max-inline-size: 100%;
+		padding: 0;
+		background: none;
+		border: 0;
+		cursor: zoom-in;
+	}
+
+	/* 画面いっぱいに重ねる。写真が見やすいよう、テーマによらず暗くする（中のトークンもダークの色になる） */
+	.image-dialog {
+		inline-size: 100%;
+		block-size: 100%;
+		max-inline-size: none;
+		max-block-size: none;
+		margin: 0;
+		padding: var(--space-3);
+		color-scheme: dark;
+		color: var(--color-text);
+		background: color-mix(in srgb, var(--color-bg) 90%, transparent);
+		border: 0;
+	}
+
+	.image-dialog[open] {
+		display: grid;
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+		gap: var(--space-3);
+	}
+
+	.image-dialog-actions {
+		display: flex;
+		gap: var(--space-2);
+		justify-content: flex-end;
+	}
+
+	/* 「閉じる」の押せる範囲を画面全体に広げ、画像の外を押しても閉じるようにする（JS がいらない） */
+	.image-dialog-close::before {
+		position: absolute;
+		inset: 0;
+		content: '';
+		cursor: zoom-out;
+	}
+
+	/* 広げた範囲より手前に置く */
+	.image-dialog :where(img, button:not(.image-dialog-close)) {
+		position: relative;
+		z-index: 1;
+	}
+
+	/* 元の大きさより引き伸ばさず、画面に収める */
+	.image-dialog img {
+		place-self: center;
+		max-block-size: 100%;
+		object-fit: contain;
+	}
+
+	/* 裏のページをスクロールさせない */
+	html:has(.image-dialog[open]) {
+		overflow: hidden;
+	}
 }

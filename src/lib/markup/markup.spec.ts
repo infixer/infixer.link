@@ -53,6 +53,41 @@ describe('renderHtml', () => {
 		expect(html).not.toContain('class="icon"');
 	});
 
+	it('imageDialogs を付けると、画像を押して開くダイアログが本文のあとに付く', () => {
+		const html = renderHtml('文\n![](/files/img/a.webp)\n\n![写"真](/files/img/b.webp)', {
+			imageDialogs: true,
+			media: (src) => `https://files.example${src}`
+		});
+		expect(html.match(/commandfor="[^"]+" command="show-modal" aria-label="[^"]+"/g)).toEqual([
+			'commandfor="image-1" command="show-modal" aria-label="画像を拡大"',
+			'commandfor="image-2" command="show-modal" aria-label="写&quot;真（画像を拡大）"'
+		]);
+		const [body, ...dialogs] = html.split('<dialog ');
+		expect(body.trimEnd().endsWith('</p>')).toBe(true);
+		expect(dialogs).toHaveLength(2);
+		expect(dialogs[0]).toContain('id="image-1" class="image-dialog" aria-label="画像"');
+		expect(dialogs[1]).toContain('id="image-2" class="image-dialog" aria-label="写&quot;真"');
+		expect(dialogs[1]).toContain('commandfor="image-2" command="close"');
+		expect(dialogs[1]).toContain('src="https://files.example/files/img/b.webp" alt="写&quot;真"');
+	});
+
+	it('アイコンとリンクの中の画像にはダイアログを付けない', () => {
+		const html = renderHtml(
+			'![me.icon](/files/gyazo/me.png) [![](/files/img/a.webp)](https://example.com)',
+			{ imageDialogs: true }
+		);
+		expect(html.match(/<img/g)).toHaveLength(2);
+		expect(html).not.toMatch(/<(button|dialog)/);
+		// リンクのあとの画像には付く
+		expect(
+			renderHtml('[a](https://example.com) ![](/files/img/a.webp)', { imageDialogs: true })
+		).toContain('<dialog ');
+	});
+
+	it('imageDialogs がなければ、画像はそのまま（スライドなど）', () => {
+		expect(renderHtml('![](/files/img/a.webp)')).not.toMatch(/<(button|dialog)/);
+	});
+
 	it('日付ページへのリンクはスラッシュを保ったパスになる', () => {
 		expect(renderHtml('[[2026/12/11]]')).toContain('href="/2026/12/11"');
 	});
