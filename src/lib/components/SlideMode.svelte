@@ -14,6 +14,7 @@
 		type SlideTheme
 	} from '../slides/themes.ts';
 	import type { LinkCard } from '../unfurl.ts';
+	import ArrowIcon from './ArrowIcon.svelte';
 
 	/**
 	 * スライドモード（編集側）。ページの上に全画面で重ね、本文をスライドとして見せる。
@@ -321,11 +322,11 @@
 				<span class="overflow-note">⚠ 収まっていません（--- で分けられます）</span>
 			{/if}
 			<button type="button" onclick={backward} disabled={index === 0} aria-label="前のスライド">
-				←
+				<ArrowIcon direction="left" alone />
 			</button>
 			<span class="counter" aria-live="polite">{index + 1} / {deck.length}</span>
 			<button type="button" onclick={forward} disabled={index === last} aria-label="次のスライド">
-				→
+				<ArrowIcon direction="right" alone />
 			</button>
 			<select
 				aria-label="テンプレート"

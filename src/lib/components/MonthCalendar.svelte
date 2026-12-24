@@ -10,11 +10,11 @@
 		<h1 id="calendar-title">{month.label}</h1>
 		<nav aria-label="月の移動">
 			<a href={month.prevHref} data-sveltekit-noscroll aria-label={month.prevLabel}>
-				<ArrowIcon direction="left" kind="chevron" />
+				<ArrowIcon direction="left" alone />
 			</a>
 			<a href="/calendar" data-sveltekit-noscroll class="today-link">今日</a>
 			<a href={month.nextHref} data-sveltekit-noscroll aria-label={month.nextLabel}>
-				<ArrowIcon direction="right" kind="chevron" />
+				<ArrowIcon direction="right" alone />
 			</a>
 		</nav>
 	</header>
