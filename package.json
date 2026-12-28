@@ -40,7 +40,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/markdown-it": "^14.2.0",
 		"cf": "^1.1.0",
-		"fast-check": "^4.11.0",
+		"fast-check": "^5.0.1",
 		"sharp": "0.35.6",
 		"svelte": "^5.61.0",
 		"tsrs": "7.1.0-rc.4",
