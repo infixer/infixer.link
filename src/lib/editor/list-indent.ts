@@ -204,7 +204,8 @@ function run(view: EditorView, dir: 1 | -1): boolean {
 	return true;
 }
 
-function enter(view: EditorView): boolean {
+/** Enter の動き。箇条書きの行でなければ何もせず false を返す */
+export function listEnter(view: EditorView): boolean {
 	const { state } = view;
 	const range = state.selection.main;
 	// 日本語入力の確定・複数カーソル・範囲選択はふつうの改行にまかせる
@@ -250,7 +251,7 @@ export function listIndent(): Extension {
 	return Prec.high(
 		keymap.of([
 			{ key: 'Tab', run: (view) => run(view, 1), shift: (view) => run(view, -1) },
-			{ key: 'Enter', run: enter }
+			{ key: 'Enter', run: listEnter }
 		])
 	);
 }

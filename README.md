@@ -26,7 +26,7 @@ src/
   hooks.server.ts      公開ホストからの API・編集ルートを遮断、編集ホストで Access JWT を検証、テーマのクッキー
   lib/markup/          記法（Markdown + [[リンク]] + #タグ）。記法の知識はここだけ（summary.ts はカードの要約）
   lib/editor/live.ts   編集画面のライブプレビュー（記法の表示用の近似。リンクカードも）
-  lib/editor/paste.ts  貼り付け・ドロップ（画像を送る、X のポストを引用ブロックにする）
+  lib/editor/paste.ts  貼り付け・ドロップ・選んだ画像（画像を送る、X のポストを引用ブロックにする）
   lib/slides/          スライドモード（本文 → スライドの変換・文字の大きさ・テンプレート。画面は components/SlideMode.svelte）
   lib/unfurl.ts        リンクカードの中身を取る（OGP・oEmbed・X）
   lib/x-post.ts        X のポスト（syndication・FxTwitter・VxTwitter の JSON → 引用ブロックの Markdown）

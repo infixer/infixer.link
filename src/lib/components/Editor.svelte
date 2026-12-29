@@ -18,7 +18,8 @@
 	import { linkReveal, revealLink } from '../editor/reveal.ts';
 	import { iconKey } from '../editor/icon.ts';
 	import { contentName, prepareImage } from '../editor/image.ts';
-	import { pasteHandlers } from '../editor/paste.ts';
+	import { aboveKeyboard } from '../editor/keyboard.ts';
+	import { insertPickedImages, pasteHandlers } from '../editor/paste.ts';
 	import type { LinkCard } from '../unfurl.ts';
 	import type { XPost } from '../x-post.ts';
 	import ImageDialog from './ImageDialog.svelte';
@@ -249,6 +250,20 @@
 		return res.ok ? ((await res.json()) as { post: XPost }).post : null;
 	}
 
+	const pasteOptions = { uploadImage, fetchXPost, onError: showNotice };
+
+	// ---- 画像を選ぶボタン（ドロップできないスマホ用） ----
+
+	let imageInput: HTMLInputElement;
+	let imageButton: HTMLButtonElement;
+
+	function onpick() {
+		const files = [...(imageInput.files ?? [])];
+		// 同じ画像をもう一度選んでも change が起きるように空にする
+		imageInput.value = '';
+		if (view && files.length > 0) void insertPickedImages(view, files, pasteOptions);
+	}
+
 	/** [[ で既存タイトルを補完 */
 	async function completeTitles(ctx: CompletionContext) {
 		const match = ctx.matchBefore(/\[\[[^\]\n]*$/);
@@ -363,7 +378,12 @@
 					listIndent(),
 					linkReveal(),
 					iconKey(),
-					pasteHandlers({ uploadImage, fetchXPost, onError: showNotice }),
+					pasteHandlers(pasteOptions),
+					// 書いている行が画像のボタンの下に隠れないようにスクロールする（ボタンが出ていなければ高さは 0）
+					EditorView.coveredMargins.of(() => {
+						const { top, height } = imageButton.getBoundingClientRect();
+						return height > 0 ? { elt: imageButton, bottom: top } : null;
+					}),
 					autocompletion({ override: [completeTitles], activateOnTyping: true }),
 					keymap.of([
 						{
@@ -422,7 +442,25 @@
 	保存状態は目で見る用。打つたびに「編集中」「保存中」と読み上げられないよう、
 	読み上げは保存に失敗したときだけ（競合は下の role="alert" が伝える）
 -->
-<p class="status" data-status={status}>{labels[status]}</p>
+<div class="dock" {@attach aboveKeyboard}>
+	<p class="status" data-status={status}>{labels[status]}</p>
+	<!-- 押しても本文のフォーカスを外さない（外れるとキーボードが閉じ、このボタンも消える） -->
+	<button
+		bind:this={imageButton}
+		type="button"
+		class="add-image"
+		aria-label="画像を追加"
+		onmousedown={(e) => e.preventDefault()}
+		onclick={() => imageInput.click()}
+	>
+		<svg viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7" />
+			<path d="m21 16-3.1-3.1a2 2 0 0 0-2.8 0L7 21M18 2v6M15 5h6" />
+			<circle cx="9" cy="9" r="2" />
+		</svg>
+	</button>
+</div>
+<input bind:this={imageInput} type="file" accept="image/*" multiple hidden onchange={onpick} />
 <p class="visually-hidden" role="status">{status === 'error' ? labels.error : ''}</p>
 {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
 
@@ -730,11 +768,25 @@
 		background: var(--color-accent);
 	}
 
-	/* ---- 保存状態（右下に小さく） ---- */
-	.status {
+	/*
+	 * ---- 右下に固定（保存状態と、画像のボタン）。キーボードが出ているときはそのすぐ上 ----
+	 * 画面の上から下まで広げて、中身を下に寄せる（高さを editor/keyboard.ts が測る）
+	 */
+	.dock {
 		position: fixed;
-		inset-block-end: var(--space-4);
-		inset-inline-end: var(--space-4);
+		inset-block: 0 var(--keyboard-inset, 0px);
+		inset-inline-end: 0;
+		z-index: 10;
+		display: grid;
+		grid-auto-flow: column;
+		gap: var(--space-2);
+		align-content: end;
+		align-items: center;
+		padding: var(--space-4);
+		pointer-events: none;
+	}
+
+	.status {
 		margin: 0;
 		padding: var(--space-1) var(--space-3);
 		font-size: var(--text-xs);
@@ -742,7 +794,36 @@
 		background: var(--color-bg);
 		border: 1px solid var(--color-border);
 		border-radius: 999px;
-		pointer-events: none;
+	}
+
+	/* タッチの端末で、本文を書いている間だけ出す */
+	.add-image {
+		display: none;
+		place-items: center;
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+		padding: 0;
+		background: var(--color-bg);
+		border-color: var(--color-border-strong);
+		border-radius: 50%;
+		box-shadow: var(--shadow-pop);
+		pointer-events: auto;
+	}
+
+	@media (pointer: coarse) {
+		.editor:focus-within ~ .dock .add-image,
+		.add-image:focus {
+			display: grid;
+		}
+	}
+
+	.add-image svg {
+		inline-size: 1.375rem;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	.status[data-status='error'],

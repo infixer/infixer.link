@@ -1,12 +1,14 @@
 /**
- * 貼り付け・ドロップ。
+ * 貼り付け・ドロップと、ボタンから選んだ画像（スマホ）。
  * - 画像：送り終わるまで「送信中…」を出し、終わったらその場所に ![](/files/img/…) を入れる
  * - X のポストの URL だけを貼ったとき：中身を取って引用ブロック（x-post.ts の形）に置き換える
  * 待っている間に本文を書き進めても、入れる場所は編集に合わせて動く。
  */
+import { insertNewline } from '@codemirror/commands';
 import { StateEffect, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
 import { parseStatusUrl, xPostMarkdown, type XPost } from '../x-post.ts';
+import { listEnter } from './list-indent.ts';
 
 export type PasteOptions = {
 	/** 画像を送って、本文に書くパス（/files/img/…）を返す */
@@ -64,18 +66,65 @@ function where(view: EditorView, id: number): number | null {
 	return view.state.field(pendingField).find((p) => p.id === id)?.pos ?? null;
 }
 
-async function insertImage(view: EditorView, file: File, pos: number, options: PasteOptions) {
+/**
+ * 送り終わったら pos に画像を入れ、そのすぐ後ろの位置を返す（送れなければ、入れるはずだった位置）。
+ * assoc は、待っている間に同じ場所で書いた文字の後ろ（1）と前（-1）のどちらに入れるか
+ */
+async function insertImage(
+	view: EditorView,
+	file: File,
+	pos: number,
+	options: PasteOptions,
+	assoc: Pending['assoc'] = 1
+): Promise<number> {
 	const id = ++seq;
-	view.dispatch({ effects: addPending.of({ id, pos, label: '画像を送信中…', assoc: 1 }) });
+	view.dispatch({ effects: addPending.of({ id, pos, label: '画像を送信中…', assoc }) });
 	try {
 		const path = await options.uploadImage(file);
 		const at = where(view, id);
-		if (at === null) return;
-		view.dispatch({ changes: { from: at, insert: `![](${path})` }, effects: removePending.of(id) });
+		if (at === null) return pos;
+		const insert = `![](${path})`;
+		const end = at + insert.length;
+		const { empty, head } = view.state.selection.main;
+		// 前に入れるときは、カーソルがまだそこにあれば画像の後ろへ送る（続きを書けるように）
+		const follow = assoc === -1 && empty && head === at;
+		view.dispatch({
+			changes: { from: at, insert },
+			selection: follow ? { anchor: end } : undefined,
+			effects: removePending.of(id),
+			scrollIntoView: follow
+		});
+		return end;
 	} catch (error) {
+		const at = where(view, id) ?? pos;
 		view.dispatch({ effects: removePending.of(id) });
 		options.onError(error instanceof Error ? error.message : '画像を送れませんでした');
+		return at;
 	}
+}
+
+/**
+ * ボタンから選んだ画像を、カーソルの位置に選んだ順に入れる。
+ * スマホで大きな写真を何枚も同時に開くとメモリーが足りなくなるので、1 枚ずつ送る
+ */
+export async function insertPickedImages(view: EditorView, files: File[], options: PasteOptions) {
+	let pos = view.state.selection.main.to;
+	for (const file of files) pos = await insertImage(view, file, pos, options, -1);
+	writeBelowImage(view);
+}
+
+/**
+ * 画像の行にカーソルが残ると、絵ではなく長い記法が見えたままになるので、Enter と同じように改行して下から書けるようにする。
+ * すぐ下にもう何か書いてあれば、あいだに空の行を作らないよう何もしない
+ */
+function writeBelowImage(view: EditorView) {
+	const { doc, selection } = view.state;
+	const { empty, head } = selection.main;
+	const line = doc.lineAt(head);
+	const next = line.number < doc.lines ? doc.line(line.number + 1).text : '';
+	if (view.composing || !empty || head !== line.to || next.trim() !== '') return;
+	if (!/!\[\]\(\/files\/\S+\)$/.test(line.text)) return;
+	if (!listEnter(view)) insertNewline(view);
 }
 
 /** 項目の行（`- ` `1. ` など） */
