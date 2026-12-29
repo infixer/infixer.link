@@ -21,7 +21,10 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
 	if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
 		throw new Error('この種類の画像は貼れません');
 	}
-	const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+	// ブラウザが開けない形式（Android の HEIC など）はここで失敗する
+	const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+		throw new Error('この画像は開けませんでした');
+	});
 	const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
 	const canvas = document.createElement('canvas');
 	canvas.width = Math.max(1, Math.round(bitmap.width * scale));
